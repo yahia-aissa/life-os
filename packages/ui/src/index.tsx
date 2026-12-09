@@ -55,7 +55,16 @@ import {
   Zap,
   type LucideIcon,
 } from "lucide-react";
-import { forwardRef, type ButtonHTMLAttributes, type HTMLAttributes, type InputHTMLAttributes, type ReactNode } from "react";
+import {
+  forwardRef,
+  useEffect,
+  type ButtonHTMLAttributes,
+  type HTMLAttributes,
+  type InputHTMLAttributes,
+  type ReactNode,
+  type SelectHTMLAttributes,
+  type TextareaHTMLAttributes,
+} from "react";
 import { twMerge } from "tailwind-merge";
 
 export function cn(...inputs: ClassValue[]) {
@@ -259,4 +268,136 @@ export function Tabs<T extends string>({ value, onChange, items }: { value: T; o
       ))}
     </div>
   );
+}
+
+export function Progress({ value, className, tone = "accent" }: { value: number; className?: string; tone?: "accent" | "warn" }) {
+  return (
+    <div className={cn("h-1.5 overflow-hidden rounded-full bg-surface-2", className)} role="progressbar" aria-valuenow={Math.round(value)} aria-valuemin={0} aria-valuemax={100}>
+      <div className={cn("h-full rounded-full transition-all duration-500", tone === "accent" ? "bg-accent" : "bg-warn")} style={{ width: `${Math.max(0, Math.min(100, value))}%` }} />
+    </div>
+  );
+}
+
+export function Ring({ value, size = 40, stroke = 4, children }: { value: number; size?: number; stroke?: number; children?: ReactNode }) {
+  const r = (size - stroke) / 2;
+  const c = 2 * Math.PI * r;
+  const v = Math.max(0, Math.min(100, value));
+  return (
+    <div className="relative grid shrink-0 place-items-center" style={{ width: size, height: size }}>
+      <svg width={size} height={size} className="-rotate-90" aria-hidden>
+        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="var(--surface-2)" strokeWidth={stroke} />
+        {v > 0 && (
+          <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="var(--accent)" strokeWidth={stroke} strokeLinecap="round" strokeDasharray={c} strokeDashoffset={c * (1 - v / 100)} className="transition-all duration-500" />
+        )}
+      </svg>
+      <div className="absolute inset-0 grid place-items-center text-[10px] font-semibold">{children}</div>
+    </div>
+  );
+}
+
+export function Stat({ label, value, delta, icon }: { label: string; value: ReactNode; delta?: ReactNode; icon: string }) {
+  return (
+    <div className="rounded-2xl border border-line bg-surface p-4">
+      <div className="flex items-center gap-2 text-xs text-muted">
+        <Icon name={icon} className="size-4" />
+        {label}
+      </div>
+      <p className="mt-2 text-2xl font-bold tracking-tight">{value}</p>
+      {delta && <p className="mt-0.5 text-[11px] text-muted">{delta}</p>}
+    </div>
+  );
+}
+
+export function IconBubble({ icon, className, muted }: { icon: string; className?: string; muted?: boolean }) {
+  return (
+    <span className={cn("grid size-9 shrink-0 place-items-center rounded-xl", muted ? "bg-surface-2 text-muted" : "bg-accent/10 text-accent", className)}>
+      <Icon name={icon} className="size-[18px]" />
+    </span>
+  );
+}
+
+export function Field({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
+  return (
+    <label className="block space-y-1.5">
+      <span className="text-xs font-semibold text-ink">{label}</span>
+      {children}
+      {hint && <span className="block text-[11px] text-muted">{hint}</span>}
+    </label>
+  );
+}
+
+export const Textarea = forwardRef<HTMLTextAreaElement, TextareaHTMLAttributes<HTMLTextAreaElement>>(function Textarea({ className, ...props }, ref) {
+  return (
+    <textarea
+      ref={ref}
+      className={cn(
+        "min-h-20 w-full resize-y rounded-xl border border-line bg-surface px-4 py-3 text-sm leading-7 text-ink",
+        "placeholder:text-faint focus:border-accent focus:outline-none focus:ring-4 focus:ring-accent/15",
+        className,
+      )}
+      {...props}
+    />
+  );
+});
+
+export const Select = forwardRef<HTMLSelectElement, SelectHTMLAttributes<HTMLSelectElement>>(function Select({ className, ...props }, ref) {
+  return (
+    <select
+      ref={ref}
+      className={cn("h-11 w-full rounded-xl border border-line bg-surface px-3 text-sm text-ink focus:border-accent focus:outline-none focus:ring-4 focus:ring-accent/15", className)}
+      {...props}
+    />
+  );
+});
+
+/** Pick-one row of chips. */
+export function ChoiceChips<T extends string | number>({ value, onChange, items, className }: { value: T; onChange: (v: T) => void; items: { value: T; label: ReactNode }[]; className?: string }) {
+  return (
+    <div className={cn("flex flex-wrap gap-1.5", className)} role="radiogroup">
+      {items.map((item) => (
+        <button
+          key={String(item.value)}
+          type="button"
+          role="radio"
+          aria-checked={value === item.value}
+          onClick={() => onChange(item.value)}
+          className={cn(
+            "rounded-xl border px-3 py-1.5 text-xs transition-colors",
+            value === item.value ? "border-accent bg-accent text-on-accent" : "border-line bg-surface text-muted hover:text-ink",
+          )}
+        >
+          {item.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** Modal dialog (no browser dialogs). Closes on Escape and backdrop click. */
+export function Dialog({ open, onClose, title, children, footer, wide }: { open: boolean; onClose: () => void; title: string; children: ReactNode; footer?: ReactNode; wide?: boolean }) {
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open, onClose]);
+  if (!open) return null;
+  return (
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/30 p-0 backdrop-blur-[2px] sm:items-center sm:p-6" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div role="dialog" aria-modal="true" aria-label={title} className={cn("max-h-[90dvh] w-full overflow-y-auto rounded-t-3xl border border-line bg-surface p-6 shadow-xl sm:rounded-3xl", wide ? "sm:max-w-2xl" : "sm:max-w-md")}>
+        <div className="mb-5 flex items-center justify-between gap-3">
+          <h2 className="text-lg font-bold">{title}</h2>
+          <Button variant="ghost" size="icon" onClick={onClose} aria-label="إغلاق"><Icon name="close" className="size-4" /></Button>
+        </div>
+        <div className="space-y-4">{children}</div>
+        {footer && <div className="mt-6 flex flex-wrap justify-end gap-2">{footer}</div>}
+      </div>
+    </div>
+  );
+}
+
+/** Signed number that renders correctly inside RTL text (e.g. "+7" / "−16"). */
+export function Signed({ value, suffix = "" }: { value: number; suffix?: string }) {
+  const n = Math.round(value);
+  return <bdi dir="ltr">{n > 0 ? "+" : n < 0 ? "−" : ""}{Math.abs(n)}{suffix}</bdi>;
 }

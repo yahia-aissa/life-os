@@ -7,3 +7,4 @@ export * from "./links";
 export * from "./module";
 export * from "./repository";
 export * from "./backup";
+export * from "./areas";

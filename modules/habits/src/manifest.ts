@@ -1,0 +1,88 @@
+import { defineModule, localDate } from "@life-os/kernel";
+import { z } from "zod";
+import { HabitsPage } from "./HabitsPage";
+import { dayProgress, indexLogs, isDoneOn, isDue, scheduleLabel, streak } from "./logic";
+import { createHabitsService } from "./service";
+import { TodayHabitsWidget } from "./TodayHabitsWidget";
+import { MODULE_ID } from "./types";
+
+export const habitsModule = defineModule({
+  id: MODULE_ID,
+  name: "العادات",
+  version: "0.1.0",
+  description: "العادات اليومية والروتين والسلاسل",
+
+  storage: {
+    tables: {
+      habits: "id, order, archivedAt",
+      logs: "id, [habitId+date], date, updatedAt",
+      routines: "id, order",
+      runs: "id, [routineId+date], date",
+    },
+  },
+
+  nav: [{ label: "العادات", icon: "habits", path: "/habits", order: 30 }],
+  routes: [{ path: "/habits", component: HabitsPage }],
+  widgets: [{ id: "today-habits", title: "عادات اليوم", slots: ["today"], size: "md", order: 20, component: TodayHabitsWidget }],
+
+  reviewQuestions: [
+    { id: "habits-hardest", prompt: "أي عادة كانت الأصعب هذا الأسبوع، وما الذي عرقلها؟", periods: ["weekly"] },
+    { id: "habits-keep", prompt: "هل هناك عادة تريد إضافتها أو التخلي عنها؟", periods: ["monthly"] },
+  ],
+
+  aiTools: (ctx) => {
+    const service = createHabitsService(ctx);
+    const snapshot = async () => {
+      const [habits, logs] = await Promise.all([service.habits.list((h) => !h.archivedAt), service.logs.list()]);
+      return { habits, idx: indexLogs(logs) };
+    };
+    return [
+      {
+        name: "habits_today",
+        description: "عادات المستخدم المجدولة اليوم مع حالة الإنجاز والسلسلة",
+        mutates: false,
+        input: z.object({}),
+        execute: async () => {
+          const { habits, idx } = await snapshot();
+          const today = localDate();
+          return {
+            progress: dayProgress(habits, idx, today),
+            habits: habits.filter((h) => isDue(h, idx, today)).map((h) => ({ id: h.id, name: h.name, schedule: scheduleLabel(h), done: isDoneOn(h, idx, today), streak: streak(h, idx, today) })),
+          };
+        },
+      },
+      {
+        name: "habits_log",
+        description: "تسجيل إنجاز عادة (القيمة = الهدف لعادات تمّ/لم يتم)",
+        mutates: true,
+        input: z.object({ habitId: z.string(), date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), value: z.number().min(0) }),
+        execute: async (input) => {
+          const { habitId, date, value } = input as { habitId: string; date: string; value: number };
+          const habit = await service.habits.get(habitId);
+          if (!habit) throw new Error("habit not found");
+          return service.setValue(habit, date, value);
+        },
+      },
+      {
+        name: "habits_create",
+        description: "إنشاء عادة جديدة",
+        mutates: true,
+        input: z.object({
+          name: z.string().min(1),
+          kind: z.enum(["check", "count"]).default("check"),
+          target: z.number().min(1).default(1),
+          unit: z.string().optional(),
+          timesPerWeek: z.number().min(1).max(7).optional(),
+          timeOfDay: z.enum(["morning", "anytime", "evening"]).default("anytime"),
+        }),
+        execute: async (input) => {
+          const i = input as { name: string; kind: "check" | "count"; target: number; unit?: string; timesPerWeek?: number; timeOfDay: "morning" | "anytime" | "evening" };
+          return service.createHabit({
+            name: i.name, icon: "star", kind: i.kind, target: i.kind === "check" ? 1 : i.target, unit: i.unit, timeOfDay: i.timeOfDay, areaId: null,
+            schedule: i.timesPerWeek && i.timesPerWeek < 7 ? { type: "perWeek", times: i.timesPerWeek } : { type: "daily" },
+          });
+        },
+      },
+    ];
+  },
+});

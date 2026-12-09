@@ -164,3 +164,26 @@ describe("utilities", () => {
     expect(matchesSearch("مشى", "مشي")).toBe(true);
   });
 });
+
+import { addDays, dayRange, startOfWeek, weekdayOf, weekDays, formatTime } from "./dates";
+
+describe("dates", () => {
+  it("does day arithmetic across month and year boundaries", () => {
+    expect(addDays("2026-12-31", 1)).toBe("2027-01-01");
+    expect(addDays("2026-03-01", -1)).toBe("2026-02-28");
+    expect(dayRange("2026-12-30", "2027-01-02")).toHaveLength(4);
+  });
+
+  it("starts weeks on Saturday", () => {
+    expect(weekdayOf("2026-12-09")).toBe(3); // Wednesday
+    expect(startOfWeek("2026-12-09")).toBe("2026-12-05"); // Saturday
+    expect(startOfWeek("2026-12-05")).toBe("2026-12-05");
+    expect(startOfWeek("2026-12-11")).toBe("2026-12-05"); // Friday ends the week
+    expect(weekDays("2026-12-09")[6]).toBe("2026-12-11");
+  });
+
+  it("formats times", () => {
+    expect(formatTime(510)).toBe("8:30");
+    expect(formatTime(1440 + 5)).toBe("0:05");
+  });
+});
