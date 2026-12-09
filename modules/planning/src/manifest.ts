@@ -46,7 +46,7 @@ export const planningModule = defineModule({
   entities: (ctx) => {
     const service = createTasksService(ctx);
     const info = (t: { id: string; title: string; status: string; dueDate: string | null }) => ({
-      type: "task", id: t.id, title: t.title, icon: "tasks", path: "/tasks",
+      type: "task", id: t.id, title: t.title, icon: "tasks", path: "/tasks", done: t.status === "done",
       subtitle: t.status === "done" ? "منجزة" : t.dueDate ? `مهمة · ${t.dueDate}` : "مهمة",
     });
     return [{
@@ -73,6 +73,16 @@ export const planningModule = defineModule({
           tags: z.array(z.string()).optional(),
         }),
         execute: (input) => service.create(input as Parameters<typeof service.create>[0]),
+      },
+      {
+        name: "planning_set_done",
+        description: "تعليم مهمة كمنجزة أو إعادة فتحها",
+        mutates: true,
+        input: z.object({ taskId: z.string(), done: z.boolean() }),
+        execute: async (input) => {
+          const { taskId, done } = input as { taskId: string; done: boolean };
+          return service.setDone(taskId, done);
+        },
       },
       {
         name: "planning_list_tasks",

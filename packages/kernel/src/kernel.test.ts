@@ -217,3 +217,18 @@ describe("agenda", () => {
     kernel.close();
   });
 });
+
+describe("runTool", () => {
+  it("validates input and runs another module's tool", async () => {
+    const { z } = await import("zod");
+    const m = defineModule({
+      id: "tooly", name: "t", version: "1",
+      aiTools: () => [{ name: "double", description: "", mutates: false, input: z.object({ n: z.number() }), execute: async (i) => (i as { n: number }).n * 2 }],
+    });
+    const kernel = await createKernel({ modules: [m], dbName: freshDb() });
+    expect(await kernel.runTool("double", { n: 21 })).toBe(42);
+    await expect(kernel.runTool("double", { n: "x" })).rejects.toThrow();
+    await expect(kernel.runTool("missing", {})).rejects.toThrow(/not available/);
+    kernel.close();
+  });
+});

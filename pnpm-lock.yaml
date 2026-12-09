@@ -66,6 +66,9 @@ importers:
       '@life-os/module-calendar':
         specifier: workspace:*
         version: link:../../modules/calendar
+      '@life-os/module-goals':
+        specifier: workspace:*
+        version: link:../../modules/goals
       '@life-os/module-habits':
         specifier: workspace:*
         version: link:../../modules/habits
@@ -111,6 +114,25 @@ importers:
         version: 6.4.6(jiti@2.7.0)(lightningcss@1.33.0)
 
   modules/calendar:
+    dependencies:
+      '@life-os/kernel':
+        specifier: workspace:*
+        version: link:../../packages/kernel
+      '@life-os/ui':
+        specifier: workspace:*
+        version: link:../../packages/ui
+      zod:
+        specifier: ^3.25.0
+        version: 3.25.76
+    devDependencies:
+      '@types/react':
+        specifier: ^19.0.0
+        version: 19.3.3
+      react:
+        specifier: ^19.1.0
+        version: 19.3.1
+
+  modules/goals:
     dependencies:
       '@life-os/kernel':
         specifier: workspace:*

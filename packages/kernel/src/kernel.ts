@@ -41,6 +41,11 @@ export interface Kernel {
   widgets(slot: ModuleWidget["slots"][number]): (ModuleWidget & { moduleId: string })[];
   readonly reviewQuestions: readonly (ReviewQuestion & { moduleId: string })[];
   aiTools(): (AiTool & { moduleId: string })[];
+  /**
+   * Run another module's public tool by name (input validated with its schema).
+   * This is how modules act on each other without importing each other.
+   */
+  runTool<T = unknown>(name: string, input: unknown): Promise<T>;
   context(moduleId: string): ModuleContext;
   agenda(from: string, to: string): Promise<AgendaItem[]>;
   readonly entities: {
@@ -179,6 +184,13 @@ export async function createKernel(options: KernelOptions): Promise<Kernel> {
     reviewQuestions: modules.flatMap((m) => withId(m, m.reviewQuestions)),
     aiTools: () =>
       modules.flatMap((m) => withId(m, m.aiTools?.(contexts.get(m.id)!))),
+    async runTool(name, input) {
+      for (const m of modules) {
+        const tool = m.aiTools?.(contexts.get(m.id)!).find((t) => t.name === name);
+        if (tool) return (await tool.execute(tool.input.parse(input))) as never;
+      }
+      throw new Error(`Tool "${name}" is not available — is its module installed?`);
+    },
     context(moduleId) {
       const ctx = contexts.get(moduleId);
       if (!ctx) throw new Error(`Module "${moduleId}" is not installed`);

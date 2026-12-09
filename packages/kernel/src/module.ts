@@ -80,6 +80,8 @@ export interface EntityInfo {
   icon: string;
   /** In-app path that opens the item, e.g. "/notes?id=…" */
   path: string;
+  /** For completable items (tasks): whether it is done */
+  done?: boolean;
 }
 
 export interface EntityProvider {
