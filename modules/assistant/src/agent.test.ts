@@ -1,0 +1,98 @@
+import { describe, expect, it, vi } from "vitest";
+import { z } from "zod";
+import { buildSystemPrompt, runAgentTurn, summarizeAction, toolSchemas } from "./agent";
+import { costOf, directAnthropic, type ModelResponse } from "./provider";
+import type { AiTool } from "@life-os/kernel";
+
+const listTasks: AiTool = { name: "planning_list_tasks", description: "عرض المهام", mutates: false, input: z.object({ view: z.enum(["today", "all"]) }), execute: async () => [{ title: "تقرير" }] };
+const createTask: AiTool = { name: "planning_create_task", description: "إنشاء مهمة جديدة", mutates: true, input: z.object({ title: z.string().min(1), dueDate: z.string().optional() }), execute: vi.fn() };
+const usage = { input_tokens: 1000, output_tokens: 200 };
+
+function scripted(responses: ModelResponse[]) {
+  const calls: unknown[] = [];
+  return { calls, call: async (req: unknown) => { calls.push(req); return responses.shift()!; } };
+}
+
+describe("agent loop", () => {
+  it("runs read tools, turns writes into proposals, and finishes", async () => {
+    const model = scripted([
+      { stop_reason: "tool_use", usage, content: [{ type: "text", text: "سأنظر في مهامك." }, { type: "tool_use", id: "t1", name: "planning_list_tasks", input: { view: "today" } }] },
+      { stop_reason: "tool_use", usage, content: [{ type: "tool_use", id: "t2", name: "planning_create_task", input: { title: "مراجعة التقرير", dueDate: "2026-12-11" } }] },
+      { stop_reason: "end_turn", usage, content: [{ type: "text", text: "اقترحت عليك مهمة للغد." }] },
+    ]);
+    const propose = vi.fn(async () => "a1");
+    const onUsage = vi.fn(async () => {});
+    const r = await runAgentTurn([], "خطط لي الغد", { callModel: model.call, model: "claude-sonnet-5-5", system: "s", tools: [listTasks, createTask], propose, onUsage });
+
+    expect(createTask.execute).not.toHaveBeenCalled(); // never executed directly
+    expect(propose).toHaveBeenCalledWith(createTask, { title: "مراجعة التقرير", dueDate: "2026-12-11" }, expect.stringContaining("«مراجعة التقرير»"));
+    expect(r.actionIds).toEqual(["a1"]);
+    expect(r.text).toBe("سأنظر في مهامك.\n\nاقترحت عليك مهمة للغد.");
+    expect(onUsage).toHaveBeenCalledTimes(3);
+    // user, assistant, tool results, assistant, tool results, assistant
+    expect(r.api.map((m) => m.role)).toEqual(["user", "assistant", "user", "assistant", "user", "assistant"]);
+    const toolResult = (r.api[2]!.content as { content: string }[])[0]!.content;
+    expect(JSON.parse(toolResult)).toEqual([{ title: "تقرير" }]);
+  });
+
+  it("reports invalid input and unknown tools back to the model", async () => {
+    const model = scripted([
+      { stop_reason: "tool_use", usage, content: [{ type: "tool_use", id: "x", name: "planning_create_task", input: { title: "" } }, { type: "tool_use", id: "y", name: "ghost", input: {} }] },
+      { stop_reason: "end_turn", usage, content: [{ type: "text", text: "حسناً" }] },
+    ]);
+    const r = await runAgentTurn([], "؟", { callModel: model.call, model: "m", system: "s", tools: [createTask], propose: vi.fn(), onUsage: vi.fn(async () => {}) });
+    const results = r.api[2]!.content as { is_error?: boolean }[];
+    expect(results.map((x) => x.is_error)).toEqual([true, true]);
+  });
+
+  it("stops after maxSteps", async () => {
+    const loop = { stop_reason: "tool_use", usage, content: [{ type: "tool_use" as const, id: "t", name: "planning_list_tasks", input: { view: "all" } }] };
+    const callModel = vi.fn(async () => loop);
+    await runAgentTurn([], "؟", { callModel, model: "m", system: "s", tools: [listTasks], propose: vi.fn(), onUsage: vi.fn(async () => {}), maxSteps: 3 });
+    expect(callModel).toHaveBeenCalledTimes(3);
+  });
+});
+
+describe("helpers", () => {
+  it("converts zod schemas to JSON schema and hides internal tools", () => {
+    const internal: AiTool = { ...listTasks, name: "assistant_review_insight" };
+    const schemas = toolSchemas([listTasks, createTask, internal]);
+    expect(schemas.map((s) => s.name)).toEqual(["planning_list_tasks", "planning_create_task"]);
+    expect(schemas[1]!.input_schema).toMatchObject({ type: "object", required: ["title"] });
+    expect(schemas[1]!.description).toContain("يتطلب موافقة");
+  });
+
+  it("builds an Arabic system prompt with memory", () => {
+    const p = buildSystemPrompt({ now: new Date("2026-12-10T09:00:00Z"), memory: ["يفضل العمل صباحاً"], modules: ["المهام"] });
+    expect(p).toContain("يفضل العمل صباحاً");
+    expect(p).toContain("لا تقل أبداً «تم»");
+  });
+
+  it("summarizes actions", () => {
+    expect(summarizeAction(createTask, { title: "x", dueDate: "2026-12-11" })).toBe("إنشاء مهمة جديدة «x» · 2026-12-11");
+    const add = { ...createTask, description: "إضافة حدث أو حجز وقت. الوقت بصيغة HH:MM" };
+    expect(summarizeAction(add, { title: "اجتماع", date: "2026-12-11", start: "09:00" })).toBe("إضافة حدث أو حجز وقت «اجتماع» · 2026-12-11 09:00");
+  });
+
+  it("prices usage including cache", () => {
+    expect(costOf("claude-sonnet-5-5", { input_tokens: 1_000_000, output_tokens: 100_000 })).toBeCloseTo(3);
+    expect(costOf("claude-haiku-5-5", { input_tokens: 0, output_tokens: 0, cache_read_input_tokens: 1_000_000 })).toBeCloseTo(0.01);
+  });
+
+  it("sends the right request to the Claude API", async () => {
+    const fetchImpl = vi.fn(async () => new Response(JSON.stringify({ content: [], stop_reason: "end_turn", usage }), { status: 200 }));
+    await directAnthropic("sk-test", fetchImpl as never)({ model: "claude-haiku-5-5", system: "s", messages: [{ role: "user", content: "مرحبا" }], tools: toolSchemas([listTasks]) });
+    const [url, init] = fetchImpl.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe("https://api.anthropic.com/v1/messages");
+    expect((init.headers as Record<string, string>)["anthropic-dangerous-direct-browser-access"]).toBe("true");
+    const body = JSON.parse(init.body as string);
+    expect(body.system[0].cache_control).toEqual({ type: "ephemeral" });
+    expect(body.tools.at(-1).cache_control).toEqual({ type: "ephemeral" });
+  });
+
+  it("maps auth errors", async () => {
+    const fetchImpl = vi.fn(async () => new Response("no", { status: 401 }));
+    await expect(directAnthropic("bad", fetchImpl as never)({ model: "m", system: "", messages: [], tools: [] })).rejects.toMatchObject({ kind: "auth" });
+    await expect(directAnthropic("", fetchImpl as never)({ model: "m", system: "", messages: [], tools: [] })).rejects.toMatchObject({ kind: "no-key" });
+  });
+});

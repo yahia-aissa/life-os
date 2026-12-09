@@ -139,6 +139,10 @@ export async function createKernel(options: KernelOptions): Promise<Kernel> {
   events.on("entity.deleted", log("deleted"));
 
   const contexts = new Map<string, ModuleContext>();
+  // bound once the kernel object exists (tools are resolved lazily at call time)
+  let runToolImpl: (name: string, input: unknown) => Promise<unknown> = async () => {
+    throw new Error("kernel not ready");
+  };
   for (const m of modules) {
     const own = new Set(Object.keys(m.storage?.tables ?? {}));
     const table = <T,>(local: string) => {
@@ -152,6 +156,7 @@ export async function createKernel(options: KernelOptions): Promise<Kernel> {
       events,
       links,
       table,
+      runTool: <T,>(name: string, input: unknown) => runToolImpl(name, input) as Promise<T>,
       repository: <T extends BaseEntity>(local: string, entityType: string) =>
         createRepository<T>(table<T>(local), entityType, events),
     });
@@ -174,7 +179,7 @@ export async function createKernel(options: KernelOptions): Promise<Kernel> {
   const withId = <T,>(m: ModuleManifest, items: T[] | undefined) =>
     (items ?? []).map((item) => ({ ...item, moduleId: m.id }));
 
-  return {
+  const kernel: Kernel = {
     modules,
     events,
     links,
@@ -256,4 +261,6 @@ export async function createKernel(options: KernelOptions): Promise<Kernel> {
     activity: () => activity,
     close: () => db.close(),
   };
+  runToolImpl = (name, input) => kernel.runTool(name, input);
+  return kernel;
 }

@@ -38,7 +38,7 @@ export interface ModuleWidget {
   title: string;
   /** Where the widget can appear */
   slots: Array<"today" | "analytics">;
-  size: "sm" | "md" | "lg";
+  size: "sm" | "md" | "lg" | "full";
   order: number;
   component: UIComponent;
 }
@@ -160,6 +160,8 @@ export interface ModuleContext {
   links: LinksApi;
   /** Raw access to this module's own tables only. */
   table<T>(localName: string): Table<T, string>;
+  /** Run another module's public tool (same as `kernel.runTool`). */
+  runTool<T = unknown>(name: string, input: unknown): Promise<T>;
   /** Standard CRUD with timestamps, soft delete and entity events. */
   repository<T extends BaseEntity>(localName: string, entityType: string): Repository<T>;
 }

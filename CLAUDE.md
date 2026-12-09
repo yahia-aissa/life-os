@@ -32,6 +32,12 @@ docs/             ARCHITECTURE.md, MVP.md, adr/
 7. Dates the user thinks of as "a day" are stored as local `YYYY-MM-DD` (`localDate()`), never UTC slices.
 8. New events are declared by augmenting `KernelEvents` in the module's `types.ts`,
    named `<moduleId>.<entity>.<pastTenseVerb>`.
+9. To act on another module, call its public tool: `ctx.runTool(name, input)` / `kernel.runTool`.
+   Every module's `aiTools` ARE its public API — keep them small, validated (Zod) and in Arabic.
+10. Metrics use `metricsProvider(load, compute)` so analytics can batch many ranges in one read.
+11. Never return a value from a `useEffect` arrow except a cleanup function
+    (e.g. `scrollIntoView` returns a Promise in modern browsers). Debounced saves must
+    flush on unmount, never just clear the timer.
 
 ## UI rules
 - All UI text in Arabic. `dir="rtl"` is global.
@@ -44,9 +50,12 @@ docs/             ARCHITECTURE.md, MVP.md, adr/
 ## Adding a module (checklist)
 1. Copy the structure of `modules/planning`: `types.ts → service.ts (+ .test.ts) → hooks.ts → components → manifest.ts → index.ts`.
 2. Declare tables in `manifest.storage.tables` (first index must be `id`).
-3. Add it to `apps/web/src/modules.ts`. Nothing else in the app changes.
-4. Write tests for the service and for any event the module publishes or consumes.
-5. Run `pnpm verify`.
+3. Plug into the extension points that apply: `entities` (search/linking), `agenda` (calendar),
+   `metrics` (reviews/analytics), `aiTools` (assistant + other modules), `widgets` (Today),
+   `reviewQuestions`. See docs/ARCHITECTURE.md.
+4. Add it to `apps/web/src/modules.ts`. Nothing else in the app changes.
+5. Write tests for the service and for any event the module publishes or consumes.
+6. Run `pnpm verify`.
 
 ## Workflow
 Spec first (`docs/specs/<module>.md`), then plan, then small steps with tests.

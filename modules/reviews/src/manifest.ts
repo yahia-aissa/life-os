@@ -15,7 +15,7 @@ export const reviewsModule = defineModule({
 
   nav: [{ label: "المراجعات", icon: "layers", path: "/reviews", order: 80 }],
   routes: [{ path: "/reviews", component: ReviewsPage }],
-  widgets: [{ id: "review-due", title: "المراجعة", slots: ["today"], size: "sm", order: 5, component: ReviewDueWidget }],
+  widgets: [{ id: "review-due", title: "المراجعة", slots: ["today"], size: "full", order: 5, component: ReviewDueWidget }],
 
   aiTools: (ctx) => {
     const service = createReviewsService(ctx);
