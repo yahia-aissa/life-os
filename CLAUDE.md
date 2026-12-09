@@ -8,7 +8,7 @@ reviews, analytics, AI assistant). Arabic-first, RTL, web + mobile, local-first.
 - `pnpm test` — unit tests (Vitest, fake IndexedDB)
 - `pnpm typecheck` — TypeScript across all packages
 - `pnpm check:boundaries` — architectural boundary rules
-- `pnpm ci` — everything above + production build. **Must pass before any commit.**
+- `pnpm verify` — everything above + production build. **Must pass before any commit.**
 
 ## Layout
 ```
@@ -46,7 +46,7 @@ docs/             ARCHITECTURE.md, MVP.md, adr/
 2. Declare tables in `manifest.storage.tables` (first index must be `id`).
 3. Add it to `apps/web/src/modules.ts`. Nothing else in the app changes.
 4. Write tests for the service and for any event the module publishes or consumes.
-5. Run `pnpm ci`.
+5. Run `pnpm verify`.
 
 ## Workflow
 Spec first (`docs/specs/<module>.md`), then plan, then small steps with tests.
