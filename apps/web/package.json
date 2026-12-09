@@ -16,6 +16,7 @@
     "@life-os/module-goals": "workspace:*",
     "@life-os/module-habits": "workspace:*",
     "@life-os/module-journal": "workspace:*",
+    "@life-os/module-learning": "workspace:*",
     "@life-os/module-notes": "workspace:*",
     "@life-os/module-planning": "workspace:*",
     "@life-os/module-reviews": "workspace:*",

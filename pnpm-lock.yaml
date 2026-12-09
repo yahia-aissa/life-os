@@ -75,6 +75,9 @@ importers:
       '@life-os/module-journal':
         specifier: workspace:*
         version: link:../../modules/journal
+      '@life-os/module-learning':
+        specifier: workspace:*
+        version: link:../../modules/learning
       '@life-os/module-notes':
         specifier: workspace:*
         version: link:../../modules/notes
@@ -174,6 +177,25 @@ importers:
         version: 19.3.1
 
   modules/journal:
+    dependencies:
+      '@life-os/kernel':
+        specifier: workspace:*
+        version: link:../../packages/kernel
+      '@life-os/ui':
+        specifier: workspace:*
+        version: link:../../packages/ui
+      zod:
+        specifier: ^3.25.0
+        version: 3.25.76
+    devDependencies:
+      '@types/react':
+        specifier: ^19.0.0
+        version: 19.3.3
+      react:
+        specifier: ^19.1.0
+        version: 19.3.1
+
+  modules/learning:
     dependencies:
       '@life-os/kernel':
         specifier: workspace:*

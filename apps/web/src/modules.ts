@@ -3,6 +3,7 @@ import { calendarModule } from "@life-os/module-calendar";
 import { goalsModule } from "@life-os/module-goals";
 import { habitsModule } from "@life-os/module-habits";
 import { journalModule } from "@life-os/module-journal";
+import { learningModule } from "@life-os/module-learning";
 import { notesModule } from "@life-os/module-notes";
 import { planningModule } from "@life-os/module-planning";
 import { reviewsModule } from "@life-os/module-reviews";
@@ -11,4 +12,4 @@ import { reviewsModule } from "@life-os/module-reviews";
  * Installed modules — the ONLY place modules are registered.
  * To add a module: create modules/<name>, then add it to this list.
  */
-export const installedModules: ModuleManifest[] = [planningModule, calendarModule, habitsModule, goalsModule, journalModule, notesModule, reviewsModule];
+export const installedModules: ModuleManifest[] = [planningModule, calendarModule, habitsModule, goalsModule, journalModule, notesModule, learningModule, reviewsModule];

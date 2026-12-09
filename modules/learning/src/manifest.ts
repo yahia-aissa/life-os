@@ -1,0 +1,98 @@
+import { defineModule, localDate, matchesSearch } from "@life-os/kernel";
+import { z } from "zod";
+import { LearningPage } from "./LearningPage";
+import { booksFinishedIn, createLearningService, minutesIn } from "./service";
+import { KIND_LABEL, MODULE_ID, RESOURCE_ENTITY, SKILL_ENTITY, type Resource } from "./types";
+
+const resourceInfo = (r: Resource) => ({
+  type: RESOURCE_ENTITY, id: r.id, title: r.title, icon: KIND_LABEL[r.kind].icon, path: "/learning",
+  subtitle: `${KIND_LABEL[r.kind].label}${r.author ? ` · ${r.author}` : ""}`, done: r.status === "done",
+});
+
+export const learningModule = defineModule({
+  id: MODULE_ID,
+  name: "التعلم",
+  version: "0.1.0",
+  description: "الكتب والدورات والمهارات",
+
+  storage: {
+    tables: {
+      resources: "id, status, kind",
+      skills: "id",
+      sessions: "id, date, resourceId, skillId",
+      highlights: "id, resourceId",
+      settings: "id",
+    },
+  },
+
+  nav: [{ label: "التعلم", icon: "learning", path: "/learning", order: 70 }],
+  routes: [{ path: "/learning", component: LearningPage }],
+
+  reviewQuestions: [{ id: "learning-insight", prompt: "ما الفكرة الأهم التي تعلمتها، وكيف ستطبقها؟", periods: ["weekly", "monthly"] }],
+
+  metrics: (ctx) => {
+    const service = createLearningService(ctx);
+    return {
+      async report(from, to) {
+        const [sessions, resources] = await Promise.all([service.sessions.list(), service.resources.list()]);
+        if (!sessions.length && !resources.length) return { metrics: [] };
+        const minutes = minutesIn(sessions, from, to);
+        const pages = sessions.filter((s) => s.date >= from && s.date <= to && s.resourceId).reduce((n, s) => n + s.units, 0);
+        const finished = resources.filter((r) => { if (r.status !== "done" || !r.finishedAt) return false; const d = localDate(new Date(r.finishedAt)); return d >= from && d <= to; });
+        return {
+          metrics: [
+            { id: "learning-hours", label: "ساعات التعلم", icon: "learning", value: Math.round(minutes / 6) / 10, format: "hours", byArea: minutes ? { learning: Math.round(minutes / 30) } : undefined },
+            { id: "learning-units", label: "صفحات ودروس", icon: "book", value: pages, format: "count" },
+          ],
+          highlights: finished.map((r) => `أنهيت ${KIND_LABEL[r.kind].label} «${r.title}»`),
+        };
+      },
+    };
+  },
+
+  entities: (ctx) => {
+    const service = createLearningService(ctx);
+    return [
+      {
+        type: RESOURCE_ENTITY, label: "كتاب / دورة", icon: "book",
+        get: async (id) => { const r = await service.resources.get(id); return r && !r.deletedAt ? resourceInfo(r) : undefined; },
+        search: async (q, limit) => (await service.resources.list((r) => matchesSearch(`${r.title} ${r.author}`, q))).slice(0, limit).map(resourceInfo),
+      },
+      {
+        type: SKILL_ENTITY, label: "مهارة", icon: "growth",
+        get: async (id) => { const s = await service.skills.get(id); return s && !s.deletedAt ? { type: SKILL_ENTITY, id, title: s.name, icon: "growth", path: "/learning", subtitle: "مهارة" } : undefined; },
+        search: async (q, limit) => (await service.skills.list((s) => matchesSearch(s.name, q))).slice(0, limit).map((s) => ({ type: SKILL_ENTITY, id: s.id, title: s.name, icon: "growth", path: "/learning", subtitle: "مهارة" })),
+      },
+    ];
+  },
+
+  aiTools: (ctx) => {
+    const service = createLearningService(ctx);
+    return [
+      {
+        name: "learning_overview",
+        description: "ما يقرؤه ويتعلمه المستخدم الآن، قائمة القراءة، المهارات، وهدف القراءة السنوي",
+        mutates: false,
+        input: z.object({}),
+        execute: async () => {
+          const [resources, skills, settings] = await Promise.all([service.resources.list(), service.skills.list(), service.getSettings()]);
+          const year = new Date().getFullYear().toString();
+          return {
+            yearlyGoal: settings.yearlyBooks,
+            finishedThisYear: booksFinishedIn(resources, year).map((r) => r.title),
+            active: resources.filter((r) => r.status === "active").map((r) => ({ title: r.title, kind: r.kind, progress: `${r.progress}/${r.total}` })),
+            wantList: resources.filter((r) => r.status === "want").map((r) => ({ title: r.title, author: r.author, kind: r.kind })),
+            skills: skills.map((s) => ({ name: s.name, level: s.level, goal: s.toLabel, nextStep: s.nextStep })),
+          };
+        },
+      },
+      {
+        name: "learning_add",
+        description: "إضافة كتاب أو دورة إلى قائمة التعلم",
+        mutates: true,
+        input: z.object({ kind: z.enum(["book", "course", "article", "video", "podcast"]).default("book"), title: z.string().min(1), author: z.string().optional(), total: z.number().min(1).default(200) }),
+        execute: async (input) => service.addResource({ ...(input as { kind: "book"; title: string; author?: string; total: number }), status: "want" }),
+      },
+    ];
+  },
+});
