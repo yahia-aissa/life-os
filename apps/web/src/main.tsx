@@ -1,0 +1,57 @@
+import { createKernel, type Kernel } from "@life-os/kernel";
+import { KernelProvider } from "@life-os/kernel/react";
+import {
+  createRootRoute,
+  createRoute,
+  createRouter,
+  RouterProvider,
+} from "@tanstack/react-router";
+import { StrictMode, type ReactNode } from "react";
+import { createRoot } from "react-dom/client";
+import { installedModules } from "./modules";
+import { Shell } from "./Shell";
+import "./styles.css";
+import { TodayPage } from "./TodayPage";
+
+function buildRouter(kernel: Kernel) {
+  const rootRoute = createRootRoute({ component: Shell });
+  const todayRoute = createRoute({ getParentRoute: () => rootRoute, path: "/", component: TodayPage });
+
+  // Every module route is registered from its manifest — no edits here when adding modules.
+  const moduleRoutes = kernel.routes.map((r) =>
+    createRoute({
+      getParentRoute: () => rootRoute,
+      path: r.path,
+      component: r.component as () => ReactNode,
+    }),
+  );
+
+  return createRouter({ routeTree: rootRoute.addChildren([todayRoute, ...moduleRoutes]) });
+}
+
+async function boot() {
+  const root = createRoot(document.getElementById("root")!);
+  try {
+    const kernel = await createKernel({ modules: installedModules });
+    const router = buildRouter(kernel);
+    root.render(
+      <StrictMode>
+        <KernelProvider kernel={kernel}>
+          <RouterProvider router={router} />
+        </KernelProvider>
+      </StrictMode>,
+    );
+  } catch (error) {
+    console.error(error);
+    root.render(
+      <div className="grid min-h-dvh place-items-center p-6 text-center">
+        <div>
+          <p className="text-lg font-bold">تعذّر تشغيل النظام</p>
+          <p className="mt-2 text-sm text-muted">{String(error)}</p>
+        </div>
+      </div>,
+    );
+  }
+}
+
+void boot();

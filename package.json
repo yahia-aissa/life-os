@@ -1,0 +1,20 @@
+{
+  "name": "life-os",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.28.0",
+  "scripts": {
+    "dev": "pnpm --filter @life-os/web dev",
+    "build": "pnpm --filter @life-os/web build",
+    "typecheck": "pnpm -r typecheck",
+    "test": "vitest run",
+    "check:boundaries": "depcruise packages modules apps/web/src --config .dependency-cruiser.cjs",
+    "ci": "pnpm typecheck && pnpm check:boundaries && pnpm test && pnpm build"
+  },
+  "devDependencies": {
+    "dependency-cruiser": "^16.10.0",
+    "fake-indexeddb": "^6.0.0",
+    "typescript": "^5.8.0",
+    "vitest": "^3.2.0"
+  }
+}

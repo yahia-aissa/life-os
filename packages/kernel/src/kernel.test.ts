@@ -1,0 +1,166 @@
+import { describe, expect, it, vi } from "vitest";
+import {
+  createEventBus,
+  createKernel,
+  defineModule,
+  matchesSearch,
+  normalizeArabic,
+  resolveModules,
+  uuidv7,
+  type BaseEntity,
+} from "./index";
+
+let dbCounter = 0;
+const freshDb = () => `test-db-${++dbCounter}-${Date.now()}`;
+
+interface Note extends BaseEntity {
+  title: string;
+}
+
+const notesModule = defineModule({
+  id: "notes",
+  name: "الملاحظات",
+  version: "0.1.0",
+  storage: { tables: { notes: "id, updatedAt" } },
+  routes: [{ path: "/notes", component: () => null }],
+  nav: [{ label: "الملاحظات", icon: "notebook", path: "/notes", order: 20 }],
+});
+
+describe("resolveModules", () => {
+  it("rejects duplicate ids", () => {
+    expect(() => resolveModules([notesModule, notesModule])).toThrow(/Duplicate/);
+  });
+
+  it("rejects missing dependencies", () => {
+    const m = defineModule({ id: "reviews", name: "x", version: "1", dependsOn: ["ghost"] });
+    expect(() => resolveModules([m])).toThrow(/missing module "ghost"/);
+  });
+
+  it("orders modules by dependency", () => {
+    const a = defineModule({ id: "aaa", name: "a", version: "1", dependsOn: ["bbb"] });
+    const b = defineModule({ id: "bbb", name: "b", version: "1" });
+    expect(resolveModules([a, b]).map((m) => m.id)).toEqual(["bbb", "aaa"]);
+  });
+
+  it("detects circular dependencies", () => {
+    const a = defineModule({ id: "aaa", name: "a", version: "1", dependsOn: ["bbb"] });
+    const b = defineModule({ id: "bbb", name: "b", version: "1", dependsOn: ["aaa"] });
+    expect(() => resolveModules([a, b])).toThrow(/Circular/);
+  });
+
+  it("rejects duplicate routes across modules", () => {
+    const other = defineModule({
+      id: "other",
+      name: "o",
+      version: "1",
+      routes: [{ path: "/notes", component: () => null }],
+    });
+    expect(() => resolveModules([notesModule, other])).toThrow(/registered twice/);
+  });
+});
+
+describe("kernel", () => {
+  it("creates module tables and scoped repositories with soft delete", async () => {
+    const kernel = await createKernel({ modules: [notesModule], dbName: freshDb() });
+    const repo = kernel.context("notes").repository<Note>("notes", "note");
+
+    const note = await repo.create({ title: "فكرة" });
+    expect(note.id).toMatch(/^[0-9a-f-]{36}$/);
+    expect(await repo.list()).toHaveLength(1);
+
+    await repo.update(note.id, { title: "فكرة جديدة" });
+    expect((await repo.get(note.id))?.title).toBe("فكرة جديدة");
+
+    await repo.remove(note.id);
+    expect(await repo.list()).toHaveLength(0);
+    expect((await repo.get(note.id))?.deletedAt).not.toBeNull();
+
+    const log = await kernel.activity().toArray();
+    expect(log.map((e) => e.kind)).toEqual(["created", "updated", "deleted"]);
+    kernel.close();
+  });
+
+  it("forbids access to undeclared tables", async () => {
+    const kernel = await createKernel({ modules: [notesModule], dbName: freshDb() });
+    expect(() => kernel.context("notes").table("secrets")).toThrow(/cannot access/);
+    kernel.close();
+  });
+
+  it("wires declarative subscriptions between modules", async () => {
+    const seen: string[] = [];
+    const listener = defineModule({
+      id: "listener",
+      name: "l",
+      version: "1",
+      subscriptions: () => ({
+        "entity.created": ({ entityType }) => {
+          seen.push(entityType);
+        },
+      }),
+    });
+    const kernel = await createKernel({ modules: [notesModule, listener], dbName: freshDb() });
+    await kernel.context("notes").repository<Note>("notes", "note").create({ title: "x" });
+    expect(seen).toEqual(["note"]);
+    kernel.close();
+  });
+
+  it("links entities across modules and finds backlinks", async () => {
+    const kernel = await createKernel({ modules: [notesModule], dbName: freshDb() });
+    const note = { type: "note", id: "n1" };
+    const book = { type: "book", id: "b1" };
+    await kernel.links.link(note, book, "about");
+    await kernel.links.link(note, book, "about"); // idempotent
+    expect(await kernel.links.from(note)).toHaveLength(1);
+    expect((await kernel.links.to(book, "about"))[0]?.sourceId).toBe("n1");
+    kernel.close();
+  });
+
+  it("upgrades the schema when a module is added, keeping existing data", async () => {
+    const name = freshDb();
+    const k1 = await createKernel({ modules: [notesModule], dbName: name });
+    await k1.context("notes").repository<Note>("notes", "note").create({ title: "باقية" });
+    k1.close();
+
+    const habits = defineModule({
+      id: "habits",
+      name: "العادات",
+      version: "1",
+      storage: { tables: { habits: "id" } },
+    });
+    const k2 = await createKernel({ modules: [notesModule, habits], dbName: name });
+    expect(await k2.context("notes").repository<Note>("notes", "note").list()).toHaveLength(1);
+    expect(await k2.context("habits").table("habits").count()).toBe(0);
+    k2.close();
+  });
+});
+
+describe("event bus", () => {
+  it("isolates failing handlers", async () => {
+    const onError = vi.fn();
+    const bus = createEventBus(onError);
+    const ok = vi.fn();
+    bus.on("entity.created", () => {
+      throw new Error("boom");
+    });
+    bus.on("entity.created", ok);
+    await bus.emit("entity.created", { entityType: "x", id: "1" });
+    expect(ok).toHaveBeenCalledOnce();
+    expect(onError).toHaveBeenCalledOnce();
+  });
+});
+
+describe("utilities", () => {
+  it("generates time-ordered uuid v7", () => {
+    const a = uuidv7(1_000);
+    const b = uuidv7(2_000);
+    expect(a < b).toBe(true);
+    expect(a[14]).toBe("7");
+  });
+
+  it("normalizes Arabic for search", () => {
+    expect(normalizeArabic("إِسْلَامٌ")).toBe("اسلام");
+    expect(normalizeArabic("مدرسة")).toBe(normalizeArabic("مدرسه"));
+    expect(matchesSearch("قراءة كتاب الأسبوع", "قراءه")).toBe(true);
+    expect(matchesSearch("مشى", "مشي")).toBe(true);
+  });
+});

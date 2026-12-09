@@ -1,0 +1,68 @@
+import { createKernel } from "@life-os/kernel";
+import { describe, expect, it } from "vitest";
+import { planningModule } from "./manifest";
+import { createTasksService, selectTasks } from "./service";
+
+const boot = () =>
+  createKernel({ modules: [planningModule], dbName: `planning-${Math.random()}` });
+
+describe("tasks service", () => {
+  it("quick-adds, completes and emits the completion event", async () => {
+    const kernel = await boot();
+    const service = createTasksService(kernel.context("planning"));
+    const completed: string[] = [];
+    kernel.events.on("planning.task.completed", ({ title }) => {
+      completed.push(title);
+    });
+
+    const task = await service.quickAdd("مراجعة الميزانية اليوم !2 #مال");
+    expect(task).toMatchObject({ title: "مراجعة الميزانية", priority: 2, tags: ["مال"], status: "todo" });
+
+    await service.setDone(task!.id, true);
+    expect(completed).toEqual(["مراجعة الميزانية"]);
+    expect((await service.repo.get(task!.id))?.completedAt).not.toBeNull();
+
+    await service.setDone(task!.id, false);
+    expect((await service.repo.get(task!.id))?.status).toBe("todo");
+    kernel.close();
+  });
+
+  it("ignores empty quick-add input", async () => {
+    const kernel = await boot();
+    expect(await createTasksService(kernel.context("planning")).quickAdd("  غداً ")).toBeNull();
+    kernel.close();
+  });
+
+  it("exposes AI tools with validated input", async () => {
+    const kernel = await boot();
+    const tools = kernel.aiTools();
+    const create = tools.find((t) => t.name === "planning_create_task")!;
+    expect(create.mutates).toBe(true);
+    expect(create.input.safeParse({ title: "" }).success).toBe(false);
+    await create.execute(create.input.parse({ title: "من المساعد", dueDate: "2026-12-10" }));
+    const list = tools.find((t) => t.name === "planning_list_tasks")!;
+    const result = (await list.execute({ view: "all" })) as { title: string }[];
+    expect(result.map((t) => t.title)).toEqual(["من المساعد"]);
+    kernel.close();
+  });
+});
+
+describe("selectTasks", () => {
+  const base = { createdAt: "2026-01-01", updatedAt: "", deletedAt: null, tags: [], completedAt: null };
+  const tasks = [
+    { ...base, id: "1", title: "متأخرة", status: "todo", priority: 3, dueDate: "2026-12-01" },
+    { ...base, id: "2", title: "اليوم عاجلة", status: "todo", priority: 1, dueDate: "2026-12-09" },
+    { ...base, id: "3", title: "قادمة", status: "todo", priority: 4, dueDate: "2026-12-20" },
+    { ...base, id: "4", title: "منجزة", status: "done", priority: 4, dueDate: null, completedAt: "x" },
+    { ...base, id: "5", title: "محذوفة", status: "todo", priority: 1, dueDate: "2026-12-09", deletedAt: "x" },
+  ] as const;
+
+  it("today includes overdue, sorted by priority, excluding deleted", () => {
+    expect(selectTasks([...tasks], "today", "2026-12-09").map((t) => t.id)).toEqual(["2", "1"]);
+  });
+
+  it("splits upcoming and done", () => {
+    expect(selectTasks([...tasks], "upcoming", "2026-12-09").map((t) => t.id)).toEqual(["3"]);
+    expect(selectTasks([...tasks], "done", "2026-12-09").map((t) => t.id)).toEqual(["4"]);
+  });
+});

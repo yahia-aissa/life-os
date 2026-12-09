@@ -1,0 +1,76 @@
+@import "tailwindcss";
+@import "@fontsource/ibm-plex-sans-arabic/400.css";
+@import "@fontsource/ibm-plex-sans-arabic/500.css";
+@import "@fontsource/ibm-plex-sans-arabic/600.css";
+@import "@fontsource/ibm-plex-sans-arabic/700.css";
+
+/* Scan workspace packages for class names */
+@source "../../../packages/ui/src";
+@source "../../../modules";
+
+/*
+ * Design tokens. Light = warm paper; dark = deep ink.
+ * Accent: deep teal — calm and focused, legible against both.
+ */
+@theme {
+  --font-sans: "IBM Plex Sans Arabic", system-ui, sans-serif;
+
+  --color-canvas: var(--canvas);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-line: var(--line);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-faint: var(--faint);
+  --color-accent: var(--accent);
+  --color-accent-strong: var(--accent-strong);
+  --color-on-accent: var(--on-accent);
+  --color-danger: var(--danger);
+  --color-warn: var(--warn);
+}
+
+:root {
+  --canvas: #f7f5f0;
+  --surface: #ffffff;
+  --surface-2: #f1eee7;
+  --line: #e6e1d6;
+  --ink: #1d2125;
+  --muted: #646b73;
+  --faint: #a3a8ad;
+  --accent: #0f766e;
+  --accent-strong: #0b5f58;
+  --on-accent: #ffffff;
+  --danger: #c2410c;
+  --warn: #b7791f;
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --canvas: #14171a;
+    --surface: #1b1f23;
+    --surface-2: #23282d;
+    --line: #2e343a;
+    --ink: #eceae5;
+    --muted: #9aa1a8;
+    --faint: #626a72;
+    --accent: #2dd4bf;
+    --accent-strong: #5eead4;
+    --on-accent: #062a27;
+    --danger: #fb923c;
+    --warn: #fbbf24;
+    color-scheme: dark;
+  }
+}
+
+html,
+body {
+  background: var(--canvas);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+body {
+  min-height: 100dvh;
+}

@@ -1,0 +1,65 @@
+import { defineModule } from "@life-os/kernel";
+import { z } from "zod";
+import { createTasksService, selectTasks } from "./service";
+import { TasksPage } from "./TasksPage";
+import { TodayTasksWidget } from "./TodayTasksWidget";
+import { MODULE_ID } from "./types";
+
+/**
+ * Planning module — the REFERENCE MODULE.
+ * New modules should copy this structure: types → service (+tests) → hooks →
+ * components → manifest. See docs/ARCHITECTURE.md.
+ */
+export const planningModule = defineModule({
+  id: MODULE_ID,
+  name: "التخطيط",
+  version: "0.1.0",
+  description: "المهام والأولويات (التقويم لاحقاً)",
+
+  storage: {
+    tables: {
+      tasks: "id, status, dueDate, priority, updatedAt",
+    },
+  },
+
+  nav: [{ label: "المهام", icon: "tasks", path: "/tasks", order: 10 }],
+  routes: [{ path: "/tasks", component: TasksPage }],
+  widgets: [
+    { id: "today-tasks", title: "مهام اليوم", slots: ["today"], size: "lg", order: 10, component: TodayTasksWidget },
+  ],
+
+  reviewQuestions: [
+    { id: "planning-wins", prompt: "ما أهم ثلاث مهام أنجزتها؟", periods: ["daily", "weekly"] },
+    { id: "planning-carry", prompt: "ما المهام التي تأجلت أكثر من مرة، ولماذا؟", periods: ["weekly"] },
+  ],
+
+  aiTools: (ctx) => {
+    const service = createTasksService(ctx);
+    return [
+      {
+        name: "planning_create_task",
+        description: "إنشاء مهمة جديدة للمستخدم",
+        mutates: true,
+        input: z.object({
+          title: z.string().min(1),
+          dueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
+          priority: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4)]).optional(),
+          tags: z.array(z.string()).optional(),
+        }),
+        execute: (input) => service.create(input as Parameters<typeof service.create>[0]),
+      },
+      {
+        name: "planning_list_tasks",
+        description: "عرض مهام المستخدم حسب العرض: today | upcoming | all | done",
+        mutates: false,
+        input: z.object({ view: z.enum(["today", "upcoming", "all", "done"]) }),
+        execute: async (input) => {
+          const { view } = input as { view: "today" | "upcoming" | "all" | "done" };
+          return selectTasks(await service.repo.list(), view).map(({ id, title, dueDate, priority, status, tags }) => ({
+            id, title, dueDate, priority, status, tags,
+          }));
+        },
+      },
+    ];
+  },
+});

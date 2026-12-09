@@ -1,0 +1,177 @@
+import type Dexie from "dexie";
+import type { Table } from "dexie";
+import { createEventBus, type EventBus } from "./events";
+import { nowIso, uuidv7 } from "./ids";
+import { createLinksApi, LINKS_SCHEMA, LINKS_TABLE, type Link, type LinksApi } from "./links";
+import type {
+  AiTool,
+  ModuleContext,
+  ModuleManifest,
+  ModuleNavItem,
+  ModuleRoute,
+  ModuleWidget,
+  ReviewQuestion,
+} from "./module";
+import { createRepository, type BaseEntity } from "./repository";
+import { openDatabase, type Schema } from "./storage";
+
+export interface ActivityEntry {
+  id: string;
+  at: string;
+  kind: "created" | "updated" | "deleted";
+  entityType: string;
+  entityId: string;
+}
+
+const ACTIVITY_TABLE = "core_activity";
+const ACTIVITY_SCHEMA = "id, at, entityType, [entityType+entityId]";
+
+const MODULE_ID = /^[a-z][a-z0-9-]{1,30}$/;
+
+export interface Kernel {
+  readonly modules: readonly ModuleManifest[];
+  readonly events: EventBus;
+  readonly links: LinksApi;
+  readonly db: Dexie;
+  readonly nav: readonly (ModuleNavItem & { moduleId: string })[];
+  readonly routes: readonly (ModuleRoute & { moduleId: string })[];
+  widgets(slot: ModuleWidget["slots"][number]): (ModuleWidget & { moduleId: string })[];
+  readonly reviewQuestions: readonly (ReviewQuestion & { moduleId: string })[];
+  aiTools(): (AiTool & { moduleId: string })[];
+  context(moduleId: string): ModuleContext;
+  activity(): Table<ActivityEntry, string>;
+  close(): void;
+}
+
+export interface KernelOptions {
+  modules: ModuleManifest[];
+  /** IndexedDB database name (one per user/account) */
+  dbName?: string;
+}
+
+export function tableName(moduleId: string, localName: string): string {
+  return `${moduleId.replace(/-/g, "_")}_${localName}`;
+}
+
+/** Validates manifests and returns them in dependency order. */
+export function resolveModules(modules: ModuleManifest[]): ModuleManifest[] {
+  const byId = new Map<string, ModuleManifest>();
+  for (const m of modules) {
+    if (!MODULE_ID.test(m.id)) throw new Error(`Invalid module id "${m.id}"`);
+    if (byId.has(m.id)) throw new Error(`Duplicate module id "${m.id}"`);
+    byId.set(m.id, m);
+  }
+
+  const ordered: ModuleManifest[] = [];
+  const state = new Map<string, "visiting" | "done">();
+  const visit = (m: ModuleManifest, chain: string[]) => {
+    if (state.get(m.id) === "done") return;
+    if (state.get(m.id) === "visiting") {
+      throw new Error(`Circular module dependency: ${[...chain, m.id].join(" → ")}`);
+    }
+    state.set(m.id, "visiting");
+    for (const dep of m.dependsOn ?? []) {
+      const target = byId.get(dep);
+      if (!target) throw new Error(`Module "${m.id}" depends on missing module "${dep}"`);
+      visit(target, [...chain, m.id]);
+    }
+    state.set(m.id, "done");
+    ordered.push(m);
+  };
+  modules.forEach((m) => visit(m, []));
+
+  const paths = new Set<string>();
+  for (const m of ordered) {
+    for (const r of m.routes ?? []) {
+      if (paths.has(r.path)) throw new Error(`Route "${r.path}" registered twice`);
+      paths.add(r.path);
+    }
+  }
+  return ordered;
+}
+
+export async function createKernel(options: KernelOptions): Promise<Kernel> {
+  const modules = resolveModules(options.modules);
+
+  const schema: Schema = {
+    [LINKS_TABLE]: LINKS_SCHEMA,
+    [ACTIVITY_TABLE]: ACTIVITY_SCHEMA,
+  };
+  for (const m of modules) {
+    for (const [local, spec] of Object.entries(m.storage?.tables ?? {})) {
+      if (!spec.trim().startsWith("id")) {
+        throw new Error(`Table "${local}" in module "${m.id}" must use "id" as primary key`);
+      }
+      schema[tableName(m.id, local)] = spec;
+    }
+  }
+
+  const db = await openDatabase(options.dbName ?? "life-os", schema);
+  const events = createEventBus();
+  const links = createLinksApi(db.table<Link, string>(LINKS_TABLE));
+  const activity = db.table<ActivityEntry, string>(ACTIVITY_TABLE);
+
+  // Core activity log — feeds analytics, reviews and the AI assistant.
+  const log = (kind: ActivityEntry["kind"]) =>
+    async ({ entityType, id }: { entityType: string; id: string }) => {
+      await activity.add({ id: uuidv7(), at: nowIso(), kind, entityType, entityId: id });
+    };
+  events.on("entity.created", log("created"));
+  events.on("entity.updated", log("updated"));
+  events.on("entity.deleted", log("deleted"));
+
+  const contexts = new Map<string, ModuleContext>();
+  for (const m of modules) {
+    const own = new Set(Object.keys(m.storage?.tables ?? {}));
+    const table = <T,>(local: string) => {
+      if (!own.has(local)) {
+        throw new Error(`Module "${m.id}" cannot access table "${local}" — not declared in its manifest`);
+      }
+      return db.table<T, string>(tableName(m.id, local));
+    };
+    contexts.set(m.id, {
+      moduleId: m.id,
+      events,
+      links,
+      table,
+      repository: <T extends BaseEntity>(local: string, entityType: string) =>
+        createRepository<T>(table<T>(local), entityType, events),
+    });
+  }
+
+  for (const m of modules) {
+    const ctx = contexts.get(m.id)!;
+    await m.setup?.(ctx);
+    const subs = m.subscriptions?.(ctx) ?? {};
+    for (const [event, handler] of Object.entries(subs)) {
+      if (handler) events.on(event as never, handler as never);
+    }
+  }
+
+  const withId = <T,>(m: ModuleManifest, items: T[] | undefined) =>
+    (items ?? []).map((item) => ({ ...item, moduleId: m.id }));
+
+  return {
+    modules,
+    events,
+    links,
+    db,
+    nav: modules.flatMap((m) => withId(m, m.nav)).sort((a, b) => a.order - b.order),
+    routes: modules.flatMap((m) => withId(m, m.routes)),
+    widgets: (slot) =>
+      modules
+        .flatMap((m) => withId(m, m.widgets))
+        .filter((w) => w.slots.includes(slot))
+        .sort((a, b) => a.order - b.order),
+    reviewQuestions: modules.flatMap((m) => withId(m, m.reviewQuestions)),
+    aiTools: () =>
+      modules.flatMap((m) => withId(m, m.aiTools?.(contexts.get(m.id)!))),
+    context(moduleId) {
+      const ctx = contexts.get(moduleId);
+      if (!ctx) throw new Error(`Module "${moduleId}" is not installed`);
+      return ctx;
+    },
+    activity: () => activity,
+    close: () => db.close(),
+  };
+}
