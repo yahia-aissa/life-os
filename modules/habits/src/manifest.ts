@@ -1,4 +1,4 @@
-import { defineModule, localDate } from "@life-os/kernel";
+import { defineModule, localDate, matchesSearch } from "@life-os/kernel";
 import { z } from "zod";
 import { HabitsPage } from "./HabitsPage";
 import { dayProgress, indexLogs, isDoneOn, isDue, scheduleLabel, streak } from "./logic";
@@ -29,6 +29,16 @@ export const habitsModule = defineModule({
     { id: "habits-hardest", prompt: "أي عادة كانت الأصعب هذا الأسبوع، وما الذي عرقلها؟", periods: ["weekly"] },
     { id: "habits-keep", prompt: "هل هناك عادة تريد إضافتها أو التخلي عنها؟", periods: ["monthly"] },
   ],
+
+  entities: (ctx) => {
+    const service = createHabitsService(ctx);
+    const info = (h: { id: string; name: string; icon: string } & Parameters<typeof scheduleLabel>[0]) => ({ type: "habit", id: h.id, title: h.name, icon: h.icon, path: "/habits", subtitle: `عادة · ${scheduleLabel(h)}` });
+    return [{
+      type: "habit", label: "عادة", icon: "habits",
+      get: async (id) => { const h = await service.habits.get(id); return h && !h.deletedAt ? info(h) : undefined; },
+      search: async (q, limit) => (await service.habits.list((h) => !h.archivedAt && matchesSearch(h.name, q))).slice(0, limit).map(info),
+    }];
+  },
 
   aiTools: (ctx) => {
     const service = createHabitsService(ctx);

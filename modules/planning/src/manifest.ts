@@ -1,4 +1,4 @@
-import { defineModule } from "@life-os/kernel";
+import { defineModule, matchesSearch } from "@life-os/kernel";
 import { z } from "zod";
 import { createTasksService, selectTasks } from "./service";
 import { TasksPage } from "./TasksPage";
@@ -32,6 +32,22 @@ export const planningModule = defineModule({
     { id: "planning-wins", prompt: "ما أهم ثلاث مهام أنجزتها؟", periods: ["daily", "weekly"] },
     { id: "planning-carry", prompt: "ما المهام التي تأجلت أكثر من مرة، ولماذا؟", periods: ["weekly"] },
   ],
+
+  entities: (ctx) => {
+    const service = createTasksService(ctx);
+    const info = (t: { id: string; title: string; status: string; dueDate: string | null }) => ({
+      type: "task", id: t.id, title: t.title, icon: "tasks", path: "/tasks",
+      subtitle: t.status === "done" ? "منجزة" : t.dueDate ? `مهمة · ${t.dueDate}` : "مهمة",
+    });
+    return [{
+      type: "task", label: "مهمة", icon: "tasks",
+      get: async (id) => { const t = await service.repo.get(id); return t && !t.deletedAt ? info(t) : undefined; },
+      search: async (q, limit) =>
+        (await service.repo.list((t) => matchesSearch(t.title, q)))
+          .sort((a, b) => (a.status === b.status ? b.updatedAt.localeCompare(a.updatedAt) : a.status === "todo" ? -1 : 1))
+          .slice(0, limit).map(info),
+    }];
+  },
 
   aiTools: (ctx) => {
     const service = createTasksService(ctx);

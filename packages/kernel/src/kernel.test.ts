@@ -162,6 +162,7 @@ describe("utilities", () => {
     expect(normalizeArabic("مدرسة")).toBe(normalizeArabic("مدرسه"));
     expect(matchesSearch("قراءة كتاب الأسبوع", "قراءه")).toBe(true);
     expect(matchesSearch("مشى", "مشي")).toBe(true);
+    expect(normalizeArabic("رمضان ١٤٤٨")).toBe("رمضان 1448");
   });
 });
 
@@ -185,5 +186,24 @@ describe("dates", () => {
   it("formats times", () => {
     expect(formatTime(510)).toBe("8:30");
     expect(formatTime(1440 + 5)).toBe("0:05");
+  });
+});
+
+describe("entity registry", () => {
+  it("resolves and searches entities across modules", async () => {
+    const make = (id: string, type: string, titles: string[]) =>
+      defineModule({
+        id, name: id, version: "1",
+        entities: () => [{
+          type, label: type, icon: "x",
+          get: async (eid) => (titles.includes(eid) ? { type, id: eid, title: eid, icon: "x", path: `/${id}` } : undefined),
+          search: async (q) => titles.filter((t) => matchesSearch(t, q)).map((t) => ({ type, id: t, title: t, icon: "x", path: `/${id}` })),
+        }],
+      });
+    const failing = defineModule({ id: "broken", name: "b", version: "1", entities: () => [{ type: "b", label: "b", icon: "x", get: async () => undefined, search: async () => { throw new Error("x"); } }] });
+    const kernel = await createKernel({ modules: [make("aa", "note", ["قراءة كتاب", "خطة"]), make("bb", "task", ["قراءه الفصل"]), failing], dbName: freshDb() });
+    expect((await kernel.entities.resolve({ type: "task", id: "قراءه الفصل" }))?.path).toBe("/bb");
+    expect((await kernel.entities.search("قراءة")).map((e) => e.type)).toEqual(["note", "task"]);
+    kernel.close();
   });
 });

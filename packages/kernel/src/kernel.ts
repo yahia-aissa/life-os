@@ -5,6 +5,8 @@ import { nowIso, uuidv7 } from "./ids";
 import { createLinksApi, LINKS_SCHEMA, LINKS_TABLE, type Link, type LinksApi } from "./links";
 import type {
   AiTool,
+  EntityInfo,
+  EntityProvider,
   ModuleContext,
   ModuleManifest,
   ModuleNavItem,
@@ -39,6 +41,11 @@ export interface Kernel {
   readonly reviewQuestions: readonly (ReviewQuestion & { moduleId: string })[];
   aiTools(): (AiTool & { moduleId: string })[];
   context(moduleId: string): ModuleContext;
+  readonly entities: {
+    providers(): (EntityProvider & { moduleId: string })[];
+    resolve(ref: { type: string; id: string }): Promise<EntityInfo | undefined>;
+    search(query: string, limit?: number): Promise<EntityInfo[]>;
+  };
   activity(): Table<ActivityEntry, string>;
   close(): void;
 }
@@ -148,6 +155,9 @@ export async function createKernel(options: KernelOptions): Promise<Kernel> {
     }
   }
 
+  const providers = modules.flatMap((m) => (m.entities?.(contexts.get(m.id)!) ?? []).map((p) => ({ ...p, moduleId: m.id })));
+  const providerByType = new Map(providers.map((p) => [p.type, p]));
+
   const withId = <T,>(m: ModuleManifest, items: T[] | undefined) =>
     (items ?? []).map((item) => ({ ...item, moduleId: m.id }));
 
@@ -170,6 +180,24 @@ export async function createKernel(options: KernelOptions): Promise<Kernel> {
       const ctx = contexts.get(moduleId);
       if (!ctx) throw new Error(`Module "${moduleId}" is not installed`);
       return ctx;
+    },
+    entities: {
+      providers: () => providers,
+      resolve: async (ref) => providerByType.get(ref.type)?.get(ref.id),
+      async search(query, limit = 20) {
+        const results = await Promise.all(
+          providers.map((p) => p.search(query, limit).catch((error) => {
+            console.error(`[entities] search failed in ${p.type}`, error);
+            return [] as EntityInfo[];
+          })),
+        );
+        // interleave so every module gets a fair share of the results
+        const out: EntityInfo[] = [];
+        for (let i = 0; out.length < limit && results.some((r) => r[i]); i++) {
+          for (const r of results) if (r[i] && out.length < limit) out.push(r[i]!);
+        }
+        return out;
+      },
     },
     activity: () => activity,
     close: () => db.close(),

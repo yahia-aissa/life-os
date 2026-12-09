@@ -39,7 +39,7 @@ async function boot() {
     const router = buildRouter(kernel);
     root.render(
       <StrictMode>
-        <KernelProvider kernel={kernel} navigate={(to) => void router.navigate({ to })}>
+        <KernelProvider kernel={kernel} navigate={(to) => router.history.push(to)}>
           <RouterProvider router={router} />
         </KernelProvider>
       </StrictMode>,

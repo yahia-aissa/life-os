@@ -74,3 +74,27 @@ body {
 body {
   min-height: 100dvh;
 }
+
+/* ---------- Rich text (notes) ---------- */
+.note-prose {
+  font-size: 15px;
+  line-height: 2;
+  color: var(--ink);
+}
+.note-prose > * + * { margin-top: 0.75em; }
+.note-prose h2 { font-size: 1.35rem; font-weight: 700; line-height: 1.6; margin-top: 1.2em; }
+.note-prose h3 { font-size: 1.1rem; font-weight: 600; line-height: 1.6; margin-top: 1em; }
+.note-prose ul { list-style: disc; padding-inline-start: 1.5rem; }
+.note-prose ol { list-style: decimal; padding-inline-start: 1.5rem; }
+.note-prose li::marker { color: var(--accent); }
+.note-prose ul[data-type="taskList"] { list-style: none; padding-inline-start: 0.25rem; }
+.note-prose ul[data-type="taskList"] li { display: flex; gap: 0.6rem; align-items: flex-start; }
+.note-prose ul[data-type="taskList"] li > label { margin-top: 0.45em; }
+.note-prose ul[data-type="taskList"] input[type="checkbox"] { accent-color: var(--accent); width: 1rem; height: 1rem; }
+.note-prose ul[data-type="taskList"] li[data-checked="true"] > div { color: var(--faint); text-decoration: line-through; }
+.note-prose blockquote { border-inline-start: 4px solid color-mix(in oklab, var(--accent) 50%, transparent); background: var(--surface-2); padding: 0.5rem 1rem; border-radius: 0.5rem; color: var(--muted); }
+.note-prose a { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
+.note-prose code { background: var(--surface-2); border-radius: 0.3rem; padding: 0.1rem 0.35rem; font-size: 0.9em; }
+.note-prose hr { border-color: var(--line); }
+.note-prose .wiki-link { color: var(--accent); background: color-mix(in oklab, var(--accent) 10%, transparent); border-radius: 0.35rem; padding: 0 0.15rem; cursor: pointer; }
+.note-prose p.is-editor-empty:first-child::before { content: attr(data-placeholder); color: var(--faint); float: inline-start; height: 0; pointer-events: none; }

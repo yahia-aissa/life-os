@@ -71,6 +71,27 @@ export type EventSubscriptions = {
   [E in EventName]?: EventHandler<E>;
 };
 
+/** A user-facing item any module can show, link to or search (task, note, habit, goal…). */
+export interface EntityInfo {
+  type: string;
+  id: string;
+  title: string;
+  subtitle?: string;
+  icon: string;
+  /** In-app path that opens the item, e.g. "/notes?id=…" */
+  path: string;
+}
+
+export interface EntityProvider {
+  type: string;
+  /** Arabic singular label, e.g. "ملاحظة" */
+  label: string;
+  icon: string;
+  get(id: string): Promise<EntityInfo | undefined>;
+  /** Arabic-normalized search; empty query returns recent items. */
+  search(query: string, limit: number): Promise<EntityInfo[]>;
+}
+
 export interface ModuleContext {
   moduleId: string;
   events: EventBus;
@@ -101,6 +122,8 @@ export interface ModuleManifest {
   setup?(ctx: ModuleContext): void | Promise<void>;
   /** Declarative event subscriptions, wired by the kernel. */
   subscriptions?: (ctx: ModuleContext) => EventSubscriptions;
+  /** Item types this module exposes to linking, global search and the AI. */
+  entities?: (ctx: ModuleContext) => EntityProvider[];
   /** Tools the AI assistant can use in this module. */
   aiTools?: (ctx: ModuleContext) => AiTool[];
 }

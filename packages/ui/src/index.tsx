@@ -58,6 +58,7 @@ import {
 import {
   forwardRef,
   useEffect,
+  useState,
   type ButtonHTMLAttributes,
   type HTMLAttributes,
   type InputHTMLAttributes,
@@ -400,4 +401,40 @@ export function Dialog({ open, onClose, title, children, footer, wide }: { open:
 export function Signed({ value, suffix = "" }: { value: number; suffix?: string }) {
   const n = Math.round(value);
   return <bdi dir="ltr">{n > 0 ? "+" : n < 0 ? "−" : ""}{Math.abs(n)}{suffix}</bdi>;
+}
+
+export interface PickableItem {
+  type: string;
+  id: string;
+  title: string;
+  subtitle?: string;
+  icon: string;
+}
+
+/** Search-and-pick dialog for linking items across modules. `search` is injected (the UI package knows no kernel). */
+export function EntityPicker<T extends PickableItem>({ onClose, onPick, search, exclude, title = "ربط بعنصر" }: { onClose: () => void; onPick: (item: T) => void; search: (q: string) => Promise<T[]>; exclude?: string; title?: string }) {
+  const [q, setQ] = useState("");
+  const [results, setResults] = useState<T[]>([]);
+  useEffect(() => {
+    let alive = true;
+    const t = setTimeout(() => void search(q).then((r) => alive && setResults(r)), 120);
+    return () => { alive = false; clearTimeout(t); };
+  }, [q, search]);
+  return (
+    <Dialog open onClose={onClose} title={title}>
+      <Input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="ابحث عن مهمة، عادة، ملاحظة، هدف…" />
+      <ul className="max-h-80 space-y-1 overflow-y-auto">
+        {results.filter((r) => r.id !== exclude).map((r) => (
+          <li key={`${r.type}-${r.id}`}>
+            <button type="button" onClick={() => { onPick(r); onClose(); }} className="flex w-full items-center gap-3 rounded-xl px-2 py-2 text-start hover:bg-surface-2">
+              <Icon name={r.icon} className="size-4 text-muted" />
+              <span className="flex-1 truncate text-sm">{r.title}</span>
+              {r.subtitle && <span className="truncate text-[11px] text-faint">{r.subtitle}</span>}
+            </button>
+          </li>
+        ))}
+        {results.length === 0 && <li className="py-6 text-center text-sm text-muted">لا نتائج</li>}
+      </ul>
+    </Dialog>
+  );
 }
