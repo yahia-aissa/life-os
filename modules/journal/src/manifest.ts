@@ -1,0 +1,43 @@
+import { addDays, defineModule, localDate } from "@life-os/kernel";
+import { z } from "zod";
+import { JournalPage } from "./JournalPage";
+import { averageMood, createJournalService, hasContent } from "./service";
+import { TodayJournalWidget } from "./TodayJournalWidget";
+import { MODULE_ID, PROMPTS } from "./types";
+
+export const journalModule = defineModule({
+  id: MODULE_ID,
+  name: "اليوميات",
+  version: "0.1.0",
+  description: "المزاج والطاقة والتأمل اليومي",
+
+  storage: { tables: { entries: "id, date, updatedAt" } },
+
+  nav: [{ label: "اليوميات", icon: "edit", path: "/journal", order: 60 }],
+  routes: [{ path: "/journal", component: JournalPage }],
+  widgets: [{ id: "today-journal", title: "يومياتك", slots: ["today"], size: "md", order: 40, component: TodayJournalWidget }],
+
+  reviewQuestions: [{ id: "journal-feel", prompt: "ما الذي أثّر في مزاجك وطاقتك أكثر هذا الأسبوع؟", periods: ["weekly", "monthly"] }],
+
+  aiTools: (ctx) => {
+    const service = createJournalService(ctx);
+    return [
+      {
+        name: "journal_recent",
+        description: "ملخص يوميات المستخدم لآخر N يوماً (المزاج، الطاقة، الوسوم، الإجابات)",
+        mutates: false,
+        input: z.object({ days: z.number().min(1).max(90).default(7) }),
+        execute: async (input) => {
+          const { days } = input as { days: number };
+          const today = localDate();
+          const from = addDays(today, -days + 1);
+          const entries = (await service.entries.list((e) => e.date >= from)).filter(hasContent).sort((a, b) => a.date.localeCompare(b.date));
+          return {
+            averageMood: averageMood(entries, from, today),
+            entries: entries.map((e) => ({ date: e.date, mood: e.mood, energy: e.energy, tags: e.tags, answers: Object.fromEntries(PROMPTS.map((p) => [p.text, e.answers[p.id] ?? ""])), text: e.text })),
+          };
+        },
+      },
+    ];
+  },
+});
