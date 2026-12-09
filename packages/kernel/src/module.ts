@@ -136,6 +136,22 @@ export interface MetricsReport {
 
 export interface MetricsProvider {
   report(from: string, to: string): Promise<MetricsReport>;
+  /** Many ranges at once (load data once) — used by analytics charts. */
+  reportMany?(ranges: { from: string; to: string }[]): Promise<MetricsReport[]>;
+}
+
+/**
+ * Build a metrics provider from a loader and a pure compute function, so a
+ * whole chart's worth of ranges is computed from a single read.
+ */
+export function metricsProvider<D>(load: () => Promise<D>, compute: (data: D, from: string, to: string) => MetricsReport): MetricsProvider {
+  return {
+    report: async (from, to) => compute(await load(), from, to),
+    reportMany: async (ranges) => {
+      const data = await load();
+      return ranges.map((r) => compute(data, r.from, r.to));
+    },
+  };
 }
 
 export interface ModuleContext {

@@ -1,4 +1,4 @@
-import { addDays, defineModule, localDate, matchesSearch } from "@life-os/kernel";
+import { addDays, defineModule, localDate, matchesSearch, metricsProvider } from "@life-os/kernel";
 import { z } from "zod";
 import { CalendarPage } from "./CalendarPage";
 import { cityOf, createCalendarService, occurrences, parseTime } from "./service";
@@ -20,13 +20,14 @@ export const calendarModule = defineModule({
 
   metrics: (ctx) => {
     const service = createCalendarService(ctx);
-    return {
-      async report(from, to) {
-        const occ = occurrences(await service.events.list(), from, to).filter((o) => o.event.kind === "block" && o.event.start !== null);
+    return metricsProvider(
+      () => service.events.list(),
+      (events, from, to) => {
+        const occ = occurrences(events, from, to).filter((o) => o.event.kind === "block" && o.event.start !== null);
         const hours = occ.reduce((s, o) => s + (o.event.end! - o.event.start!), 0) / 60;
         return { metrics: [{ id: "focus-hours", label: "ساعات العمل العميق", icon: "clock", value: Math.round(hours * 10) / 10, format: "hours" }] };
       },
-    };
+    );
   },
 
   agenda: (ctx) => {

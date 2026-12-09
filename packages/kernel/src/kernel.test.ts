@@ -244,3 +244,19 @@ describe("metrics", () => {
     kernel.close();
   });
 });
+
+describe("metricsMany", () => {
+  it("loads once and computes every range", async () => {
+    const { metricsProvider } = await import("./module");
+    let loads = 0;
+    const m = defineModule({
+      id: "batch", name: "b", version: "1",
+      metrics: () => metricsProvider(async () => { loads++; return [1, 2, 3]; }, (d, from) => ({ metrics: [{ id: "n", label: "n", icon: "x", value: d.length + Number(from.slice(-1)), format: "count" }] })),
+    });
+    const kernel = await createKernel({ modules: [m], dbName: freshDb() });
+    const r = await kernel.metricsMany([{ from: "2026-12-01", to: "x" }, { from: "2026-12-02", to: "x" }]);
+    expect(r.map((x) => x.metrics[0]!.value)).toEqual([4, 5]);
+    expect(loads).toBe(1);
+    kernel.close();
+  });
+});

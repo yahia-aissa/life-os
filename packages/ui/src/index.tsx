@@ -439,3 +439,94 @@ export function EntityPicker<T extends PickableItem>({ onClose, onPick, search, 
     </Dialog>
   );
 }
+
+/* ---------------------------------------------------------------------------
+ * Charts — single-series, accent-coloured, RTL-aware (time flows right → left:
+ * the first point is on the right, the newest on the left).
+ * Every mark has a hover tooltip; values are also available as text.
+ * ------------------------------------------------------------------------- */
+export interface ChartPoint {
+  label: string;
+  value: number | null;
+  /** formatted value for tooltips/labels */
+  display?: string;
+}
+
+export function BarChart({ data, height = 160, ariaLabel }: { data: ChartPoint[]; height?: number; ariaLabel: string }) {
+  const [hover, setHover] = useState<number | null>(null);
+  const max = Math.max(1, ...data.map((d) => d.value ?? 0));
+  const last = data.length - 1;
+  return (
+    <div role="img" aria-label={ariaLabel}>
+      <div className="relative flex items-end gap-1.5 border-b border-line" style={{ height }}>
+        {data.map((d, i) => (
+          <div key={d.label + i} className="relative flex h-full flex-1 flex-col items-center justify-end" onMouseEnter={() => setHover(i)} onMouseLeave={() => setHover(null)}>
+            {(hover === i || (hover === null && i === last)) && d.value !== null && (
+              <span className="absolute -top-1 z-10 -translate-y-full whitespace-nowrap rounded-md bg-ink px-1.5 py-0.5 text-[10px] font-semibold text-canvas">{d.display ?? d.value}</span>
+            )}
+            <div
+              className={cn("w-full max-w-10 rounded-t-[4px] transition-colors", i === last || hover === i ? "bg-accent" : "bg-accent/45")}
+              style={{ height: `${((d.value ?? 0) / max) * 88}%`, minHeight: d.value ? 2 : 0 }}
+            />
+          </div>
+        ))}
+      </div>
+      <div className="mt-1.5 flex gap-1.5">
+        {data.map((d, i) => (
+          <span key={d.label + i} className="flex-1 truncate text-center text-[10px] text-faint">{i === 0 || i === last || data.length <= 8 ? d.label : ""}</span>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+export function LineChart({ data, height = 160, ariaLabel, min, max }: { data: ChartPoint[]; height?: number; ariaLabel: string; min?: number; max?: number }) {
+  const [hover, setHover] = useState<number | null>(null);
+  const w = 600;
+  const values = data.map((d) => d.value).filter((v): v is number => v !== null);
+  const lo = min ?? Math.min(...values, 0);
+  const hi = max ?? Math.max(...values, 1);
+  const pad = 10;
+  const x = (i: number) => w - pad - (i / Math.max(1, data.length - 1)) * (w - pad * 2);
+  const y = (v: number) => height - 8 - ((v - lo) / Math.max(1e-9, hi - lo)) * (height - 24);
+  const segments: string[] = [];
+  let cur = "";
+  data.forEach((d, i) => {
+    if (d.value === null) { if (cur) segments.push(cur); cur = ""; return; }
+    cur += `${cur ? "L" : "M"}${x(i).toFixed(1)},${y(d.value).toFixed(1)} `;
+  });
+  if (cur) segments.push(cur);
+  const focus = hover ?? data.map((d) => d.value !== null).lastIndexOf(true);
+  const fp = data[focus];
+  return (
+    <div role="img" aria-label={ariaLabel}>
+      <svg viewBox={`0 0 ${w} ${height}`} className="w-full overflow-visible" style={{ height }} onMouseLeave={() => setHover(null)}
+        onMouseMove={(e) => {
+          const rect = (e.currentTarget as SVGSVGElement).getBoundingClientRect();
+          const px = ((e.clientX - rect.left) / rect.width) * w;
+          const i = Math.round(((w - pad - px) / (w - pad * 2)) * (data.length - 1));
+          setHover(Math.max(0, Math.min(data.length - 1, i)));
+        }}>
+        {[lo, (lo + hi) / 2, hi].map((v) => (
+          <g key={v}>
+            <line x1={0} x2={w} y1={y(v)} y2={y(v)} stroke="var(--line)" />
+            <text x={w} y={y(v) - 4} textAnchor="end" fontSize={11} fill="var(--faint)">{Math.round(v)}</text>
+          </g>
+        ))}
+        {segments.map((d) => <path key={d} d={d} fill="none" stroke="var(--accent)" strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />)}
+        {fp && fp.value !== null && (
+          <g>
+            <line x1={x(focus)} x2={x(focus)} y1={0} y2={height} stroke="var(--line)" strokeDasharray="3 3" />
+            <circle cx={x(focus)} cy={y(fp.value)} r={5} fill="var(--accent)" stroke="var(--surface)" strokeWidth={2} />
+            <text x={x(focus) + (focus === 0 ? -8 : 8)} y={y(fp.value) - 10} textAnchor={focus === 0 ? "end" : "start"} fontSize={12} fontWeight={600} fill="var(--ink)">{fp.display ?? fp.value}</text>
+          </g>
+        )}
+      </svg>
+      <div className="mt-1.5 flex justify-between text-[10px] text-faint">
+        <span>{data[0]?.label}</span>
+        {fp && hover !== null && <span className="text-muted">{fp.label}</span>}
+        <span>{data.at(-1)?.label}</span>
+      </div>
+    </div>
+  );
+}

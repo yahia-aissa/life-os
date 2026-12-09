@@ -1,4 +1,4 @@
-import { defineModule, localDate, matchesSearch } from "@life-os/kernel";
+import { defineModule, localDate, matchesSearch, metricsProvider } from "@life-os/kernel";
 import { z } from "zod";
 import { LearningPage } from "./LearningPage";
 import { booksFinishedIn, createLearningService, minutesIn } from "./service";
@@ -32,13 +32,16 @@ export const learningModule = defineModule({
 
   metrics: (ctx) => {
     const service = createLearningService(ctx);
-    return {
-      async report(from, to) {
+    return metricsProvider(
+      async () => {
         const [sessions, resources] = await Promise.all([service.sessions.list(), service.resources.list()]);
+        return { sessions, resources: resources.map((r) => ({ ...r, finishedDay: r.finishedAt ? localDate(new Date(r.finishedAt)) : null })) };
+      },
+      ({ sessions, resources }, from, to) => {
         if (!sessions.length && !resources.length) return { metrics: [] };
         const minutes = minutesIn(sessions, from, to);
         const pages = sessions.filter((s) => s.date >= from && s.date <= to && s.resourceId).reduce((n, s) => n + s.units, 0);
-        const finished = resources.filter((r) => { if (r.status !== "done" || !r.finishedAt) return false; const d = localDate(new Date(r.finishedAt)); return d >= from && d <= to; });
+        const finished = resources.filter((r) => r.status === "done" && r.finishedDay && r.finishedDay >= from && r.finishedDay <= to);
         return {
           metrics: [
             { id: "learning-hours", label: "ساعات التعلم", icon: "learning", value: Math.round(minutes / 6) / 10, format: "hours", byArea: minutes ? { learning: Math.round(minutes / 30) } : undefined },
@@ -47,7 +50,7 @@ export const learningModule = defineModule({
           highlights: finished.map((r) => `أنهيت ${KIND_LABEL[r.kind].label} «${r.title}»`),
         };
       },
-    };
+    );
   },
 
   entities: (ctx) => {

@@ -50,6 +50,8 @@ export interface Kernel {
   context(moduleId: string): ModuleContext;
   agenda(from: string, to: string): Promise<AgendaItem[]>;
   metrics(from: string, to: string): Promise<{ metrics: (Metric & { moduleId: string })[]; highlights: string[] }>;
+  /** Same as `metrics` for many ranges, reading each module's data once. */
+  metricsMany(ranges: { from: string; to: string }[]): Promise<{ metrics: (Metric & { moduleId: string })[]; highlights: string[] }[]>;
   readonly entities: {
     providers(): (EntityProvider & { moduleId: string })[];
     resolve(ref: { type: string; id: string }): Promise<EntityInfo | undefined>;
@@ -210,6 +212,21 @@ export async function createKernel(options: KernelOptions): Promise<Kernel> {
         }
       }));
       return { metrics: reports.flatMap((r) => r.metrics), highlights: reports.flatMap((r) => r.highlights) };
+    },
+    async metricsMany(ranges) {
+      const perProvider = await Promise.all(metricProviders.map(async ({ moduleId, p }) => {
+        try {
+          const reports = p.reportMany ? await p.reportMany(ranges) : await Promise.all(ranges.map((r) => p.report(r.from, r.to)));
+          return reports.map((r) => ({ metrics: r.metrics.map((x) => ({ ...x, moduleId })), highlights: r.highlights ?? [] }));
+        } catch (error) {
+          console.error(`[metrics] ${moduleId} failed`, error);
+          return ranges.map(() => ({ metrics: [], highlights: [] }));
+        }
+      }));
+      return ranges.map((_, i) => ({
+        metrics: perProvider.flatMap((r) => r[i]!.metrics),
+        highlights: perProvider.flatMap((r) => r[i]!.highlights),
+      }));
     },
     async agenda(from, to) {
       const all = await Promise.all(agendas.map((a) => a.items(from, to).catch((error) => {

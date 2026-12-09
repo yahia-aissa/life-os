@@ -1,4 +1,4 @@
-import { addDays, defineModule, localDate } from "@life-os/kernel";
+import { addDays, defineModule, localDate, metricsProvider } from "@life-os/kernel";
 import { z } from "zod";
 import { JournalPage } from "./JournalPage";
 import { averageMood, createJournalService, hasContent } from "./service";
@@ -21,10 +21,11 @@ export const journalModule = defineModule({
 
   metrics: (ctx) => {
     const service = createJournalService(ctx);
-    return {
-      async report(from, to) {
-        const entries = (await service.entries.list((e) => e.date >= from && e.date <= to)).filter(hasContent);
-        const avg = (xs: number[]) => (xs.length ? Math.round((xs.reduce((a, b) => a + b, 0) / xs.length) * 10) / 10 : null);
+    const avg = (xs: number[]) => (xs.length ? Math.round((xs.reduce((a, b) => a + b, 0) / xs.length) * 10) / 10 : null);
+    return metricsProvider(
+      async () => (await service.entries.list()).filter(hasContent),
+      (all, from, to) => {
+        const entries = all.filter((e) => e.date >= from && e.date <= to);
         return {
           metrics: [
             { id: "journal-days", label: "أيام اليوميات", icon: "edit", value: entries.length, format: "count" },
@@ -33,7 +34,7 @@ export const journalModule = defineModule({
           ],
         };
       },
-    };
+    );
   },
 
   aiTools: (ctx) => {

@@ -1,4 +1,4 @@
-import { defineModule, localDate, matchesSearch } from "@life-os/kernel";
+import { defineModule, localDate, matchesSearch, metricsProvider } from "@life-os/kernel";
 import { z } from "zod";
 import { createTasksService, selectTasks } from "./service";
 import { TasksPage } from "./TasksPage";
@@ -35,9 +35,9 @@ export const planningModule = defineModule({
 
   metrics: (ctx) => {
     const service = createTasksService(ctx);
-    return {
-      async report(from, to) {
-        const all = await service.repo.list();
+    return metricsProvider(
+      () => service.repo.list(),
+      (all, from, to) => {
         const done = all.filter((t) => t.completedAt && localDate(new Date(t.completedAt)) >= from && localDate(new Date(t.completedAt)) <= to);
         const overdue = all.filter((t) => t.status === "todo" && t.dueDate !== null && t.dueDate < to).length;
         return {
@@ -48,7 +48,7 @@ export const planningModule = defineModule({
           highlights: done.filter((t) => t.priority <= 2).slice(0, 5).map((t) => `أنجزت «${t.title}»`),
         };
       },
-    };
+    );
   },
 
   agenda: (ctx) => {

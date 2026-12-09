@@ -1,4 +1,4 @@
-import { defineModule, localDate, matchesSearch } from "@life-os/kernel";
+import { defineModule, localDate, matchesSearch, metricsProvider } from "@life-os/kernel";
 import { z } from "zod";
 import { HabitsPage } from "./HabitsPage";
 import { completionRate, dayProgress, indexLogs, isDoneOn, isDue, scheduleLabel, streak } from "./logic";
@@ -32,16 +32,19 @@ export const habitsModule = defineModule({
 
   metrics: (ctx) => {
     const service = createHabitsService(ctx);
-    return {
-      async report(from, to) {
+    return metricsProvider(
+      async () => {
         const [habits, logs] = await Promise.all([service.habits.list((h) => !h.archivedAt), service.logs.list()]);
+        return { habits, logs, idx: indexLogs(logs), today: localDate() };
+      },
+      ({ habits, logs, idx, today }, from, to) => {
         if (!habits.length) return { metrics: [] };
-        const idx = indexLogs(logs);
-        const end = to < localDate() ? to : localDate();
+        const end = to < today ? to : today;
         const byArea: Record<string, number> = {};
         for (const l of logs) {
+          if (l.date < from || l.date > to) continue;
           const h = habits.find((x) => x.id === l.habitId);
-          if (h?.areaId && l.date >= from && l.date <= to && l.value >= h.target) byArea[h.areaId] = (byArea[h.areaId] ?? 0) + 1;
+          if (h?.areaId && l.value >= h.target) byArea[h.areaId] = (byArea[h.areaId] ?? 0) + 1;
         }
         const streaks = habits.map((h) => ({ h, s: streak(h, idx, end) })).filter((x) => x.s >= 7).sort((a, b) => b.s - a.s);
         return {
@@ -49,7 +52,7 @@ export const habitsModule = defineModule({
           highlights: streaks.slice(0, 3).map(({ h, s }) => `سلسلة ${s} في «${h.name}»`),
         };
       },
-    };
+    );
   },
 
   entities: (ctx) => {

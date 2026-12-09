@@ -1,4 +1,4 @@
-import { areaById, defineModule, localDate, matchesSearch } from "@life-os/kernel";
+import { areaById, defineModule, localDate, matchesSearch, metricsProvider } from "@life-os/kernel";
 import { z } from "zod";
 import { FocusGoalsWidget } from "./FocusGoalsWidget";
 import { GoalsPage } from "./GoalsPage";
@@ -24,9 +24,9 @@ export const goalsModule = defineModule({
 
   metrics: (ctx) => {
     const service = createGoalsService(ctx);
-    return {
-      async report(from, to) {
-        const goals = await service.goals.list();
+    return metricsProvider(
+      () => service.goals.list(),
+      (goals, from, to) => {
         const active = goals.filter((g) => g.status === "active");
         const completed = goals.filter((g) => g.status === "done" && localDate(new Date(g.updatedAt)) >= from && localDate(new Date(g.updatedAt)) <= to);
         const byArea: Record<string, number> = {};
@@ -38,7 +38,7 @@ export const goalsModule = defineModule({
           highlights: completed.map((g) => `حققت هدف «${g.title}» 🎉`),
         };
       },
-    };
+    );
   },
 
   entities: (ctx) => {
