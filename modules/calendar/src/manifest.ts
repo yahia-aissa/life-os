@@ -18,6 +18,17 @@ export const calendarModule = defineModule({
   routes: [{ path: "/calendar", component: CalendarPage }],
   widgets: [{ id: "today-schedule", title: "جدول اليوم", slots: ["today"], size: "md", order: 15, component: TodayScheduleWidget }],
 
+  metrics: (ctx) => {
+    const service = createCalendarService(ctx);
+    return {
+      async report(from, to) {
+        const occ = occurrences(await service.events.list(), from, to).filter((o) => o.event.kind === "block" && o.event.start !== null);
+        const hours = occ.reduce((s, o) => s + (o.event.end! - o.event.start!), 0) / 60;
+        return { metrics: [{ id: "focus-hours", label: "ساعات العمل العميق", icon: "clock", value: Math.round(hours * 10) / 10, format: "hours" }] };
+      },
+    };
+  },
+
   agenda: (ctx) => {
     const service = createCalendarService(ctx);
     return {

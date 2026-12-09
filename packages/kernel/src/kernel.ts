@@ -5,6 +5,7 @@ import { nowIso, uuidv7 } from "./ids";
 import { createLinksApi, LINKS_SCHEMA, LINKS_TABLE, type Link, type LinksApi } from "./links";
 import type {
   AgendaItem,
+  Metric,
   AiTool,
   EntityInfo,
   EntityProvider,
@@ -48,6 +49,7 @@ export interface Kernel {
   runTool<T = unknown>(name: string, input: unknown): Promise<T>;
   context(moduleId: string): ModuleContext;
   agenda(from: string, to: string): Promise<AgendaItem[]>;
+  metrics(from: string, to: string): Promise<{ metrics: (Metric & { moduleId: string })[]; highlights: string[] }>;
   readonly entities: {
     providers(): (EntityProvider & { moduleId: string })[];
     resolve(ref: { type: string; id: string }): Promise<EntityInfo | undefined>;
@@ -163,6 +165,7 @@ export async function createKernel(options: KernelOptions): Promise<Kernel> {
   }
 
   const providers = modules.flatMap((m) => (m.entities?.(contexts.get(m.id)!) ?? []).map((p) => ({ ...p, moduleId: m.id })));
+  const metricProviders = modules.flatMap((m) => (m.metrics ? [{ moduleId: m.id, p: m.metrics(contexts.get(m.id)!) }] : []));
   const agendas = modules.flatMap((m) => (m.agenda ? [m.agenda(contexts.get(m.id)!)] : []));
   const providerByType = new Map(providers.map((p) => [p.type, p]));
 
@@ -195,6 +198,18 @@ export async function createKernel(options: KernelOptions): Promise<Kernel> {
       const ctx = contexts.get(moduleId);
       if (!ctx) throw new Error(`Module "${moduleId}" is not installed`);
       return ctx;
+    },
+    async metrics(from, to) {
+      const reports = await Promise.all(metricProviders.map(async ({ moduleId, p }) => {
+        try {
+          const r = await p.report(from, to);
+          return { metrics: r.metrics.map((x) => ({ ...x, moduleId })), highlights: r.highlights ?? [] };
+        } catch (error) {
+          console.error(`[metrics] ${moduleId} failed`, error);
+          return { metrics: [], highlights: [] };
+        }
+      }));
+      return { metrics: reports.flatMap((r) => r.metrics), highlights: reports.flatMap((r) => r.highlights) };
     },
     async agenda(from, to) {
       const all = await Promise.all(agendas.map((a) => a.items(from, to).catch((error) => {

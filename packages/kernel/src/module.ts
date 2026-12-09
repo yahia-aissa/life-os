@@ -113,6 +113,31 @@ export interface AgendaProvider {
   items(from: string, to: string): Promise<AgendaItem[]>;
 }
 
+/** A number a module reports for a date range (used by reviews and analytics). */
+export interface Metric {
+  id: string;
+  label: string;
+  icon: string;
+  value: number | null;
+  format: "count" | "percent" | "score" | "hours";
+  /** e.g. "/ 5" for scores */
+  suffix?: string;
+  /** higher is better (default true) — used to color deltas */
+  higherIsBetter?: boolean;
+  /** attention per life area (areaId → amount), for balance charts */
+  byArea?: Record<string, number>;
+}
+
+export interface MetricsReport {
+  metrics: Metric[];
+  /** short human-readable wins in the period ("أنهيت مشروع التصوير") */
+  highlights?: string[];
+}
+
+export interface MetricsProvider {
+  report(from: string, to: string): Promise<MetricsReport>;
+}
+
 export interface ModuleContext {
   moduleId: string;
   events: EventBus;
@@ -143,6 +168,8 @@ export interface ModuleManifest {
   setup?(ctx: ModuleContext): void | Promise<void>;
   /** Declarative event subscriptions, wired by the kernel. */
   subscriptions?: (ctx: ModuleContext) => EventSubscriptions;
+  /** Numbers and wins this module reports for any date range. */
+  metrics?: (ctx: ModuleContext) => MetricsProvider;
   /** Day-bound items this module contributes to calendar views. */
   agenda?: (ctx: ModuleContext) => AgendaProvider;
   /** Item types this module exposes to linking, global search and the AI. */

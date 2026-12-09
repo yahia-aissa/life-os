@@ -18,6 +18,7 @@
     "@life-os/module-journal": "workspace:*",
     "@life-os/module-notes": "workspace:*",
     "@life-os/module-planning": "workspace:*",
+    "@life-os/module-reviews": "workspace:*",
     "@life-os/ui": "workspace:*",
     "@tanstack/react-router": "^1.120.0",
     "react": "^19.1.0",

@@ -19,6 +19,23 @@ export const journalModule = defineModule({
 
   reviewQuestions: [{ id: "journal-feel", prompt: "ما الذي أثّر في مزاجك وطاقتك أكثر هذا الأسبوع؟", periods: ["weekly", "monthly"] }],
 
+  metrics: (ctx) => {
+    const service = createJournalService(ctx);
+    return {
+      async report(from, to) {
+        const entries = (await service.entries.list((e) => e.date >= from && e.date <= to)).filter(hasContent);
+        const avg = (xs: number[]) => (xs.length ? Math.round((xs.reduce((a, b) => a + b, 0) / xs.length) * 10) / 10 : null);
+        return {
+          metrics: [
+            { id: "journal-days", label: "أيام اليوميات", icon: "edit", value: entries.length, format: "count" },
+            { id: "journal-mood", label: "متوسط المزاج", icon: "heart", value: avg(entries.filter((e) => e.mood !== null).map((e) => e.mood!)), format: "score", suffix: "/ 5" },
+            { id: "journal-energy", label: "متوسط الطاقة", icon: "zap", value: avg(entries.filter((e) => e.energy !== null).map((e) => e.energy!)), format: "score", suffix: "/ 5" },
+          ],
+        };
+      },
+    };
+  },
+
   aiTools: (ctx) => {
     const service = createJournalService(ctx);
     return [

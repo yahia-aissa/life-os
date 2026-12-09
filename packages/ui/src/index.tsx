@@ -398,9 +398,10 @@ export function Dialog({ open, onClose, title, children, footer, wide }: { open:
 }
 
 /** Signed number that renders correctly inside RTL text (e.g. "+7" / "−16"). */
-export function Signed({ value, suffix = "" }: { value: number; suffix?: string }) {
-  const n = Math.round(value);
-  return <bdi dir="ltr">{n > 0 ? "+" : n < 0 ? "−" : ""}{Math.abs(n)}{suffix}</bdi>;
+export function Signed({ value, suffix = "", digits = 0 }: { value: number; suffix?: string; digits?: number }) {
+  const f = 10 ** digits;
+  const n = Math.round(value * f) / f;
+  return <bdi dir="ltr">{n > 0 ? "+" : n < 0 ? "−" : ""}{Math.abs(n).toFixed(digits)}{suffix}</bdi>;
 }
 
 export interface PickableItem {

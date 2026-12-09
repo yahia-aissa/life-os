@@ -232,3 +232,15 @@ describe("runTool", () => {
     kernel.close();
   });
 });
+
+describe("metrics", () => {
+  it("aggregates reports and survives a failing provider", async () => {
+    const ok = defineModule({ id: "okm", name: "o", version: "1", metrics: () => ({ report: async () => ({ metrics: [{ id: "x", label: "x", icon: "x", value: 3, format: "count" }], highlights: ["فوز"] }) }) });
+    const bad = defineModule({ id: "badm", name: "b", version: "1", metrics: () => ({ report: async () => { throw new Error("boom"); } }) });
+    const kernel = await createKernel({ modules: [ok, bad], dbName: freshDb() });
+    const r = await kernel.metrics("2026-12-01", "2026-12-07");
+    expect(r.metrics.map((m) => [m.moduleId, m.value])).toEqual([["okm", 3]]);
+    expect(r.highlights).toEqual(["فوز"]);
+    kernel.close();
+  });
+});

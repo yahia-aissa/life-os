@@ -1,7 +1,7 @@
 import { defineModule, localDate, matchesSearch } from "@life-os/kernel";
 import { z } from "zod";
 import { HabitsPage } from "./HabitsPage";
-import { dayProgress, indexLogs, isDoneOn, isDue, scheduleLabel, streak } from "./logic";
+import { completionRate, dayProgress, indexLogs, isDoneOn, isDue, scheduleLabel, streak } from "./logic";
 import { createHabitsService } from "./service";
 import { TodayHabitsWidget } from "./TodayHabitsWidget";
 import { MODULE_ID } from "./types";
@@ -29,6 +29,28 @@ export const habitsModule = defineModule({
     { id: "habits-hardest", prompt: "أي عادة كانت الأصعب هذا الأسبوع، وما الذي عرقلها؟", periods: ["weekly"] },
     { id: "habits-keep", prompt: "هل هناك عادة تريد إضافتها أو التخلي عنها؟", periods: ["monthly"] },
   ],
+
+  metrics: (ctx) => {
+    const service = createHabitsService(ctx);
+    return {
+      async report(from, to) {
+        const [habits, logs] = await Promise.all([service.habits.list((h) => !h.archivedAt), service.logs.list()]);
+        if (!habits.length) return { metrics: [] };
+        const idx = indexLogs(logs);
+        const end = to < localDate() ? to : localDate();
+        const byArea: Record<string, number> = {};
+        for (const l of logs) {
+          const h = habits.find((x) => x.id === l.habitId);
+          if (h?.areaId && l.date >= from && l.date <= to && l.value >= h.target) byArea[h.areaId] = (byArea[h.areaId] ?? 0) + 1;
+        }
+        const streaks = habits.map((h) => ({ h, s: streak(h, idx, end) })).filter((x) => x.s >= 7).sort((a, b) => b.s - a.s);
+        return {
+          metrics: [{ id: "habits-rate", label: "التزام العادات", icon: "habits", value: from <= end ? Math.round(completionRate(habits, idx, from, end)) : null, format: "percent", byArea }],
+          highlights: streaks.slice(0, 3).map(({ h, s }) => `سلسلة ${s} في «${h.name}»`),
+        };
+      },
+    };
+  },
 
   entities: (ctx) => {
     const service = createHabitsService(ctx);

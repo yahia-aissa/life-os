@@ -1,4 +1,4 @@
-import { defineModule, matchesSearch } from "@life-os/kernel";
+import { defineModule, localDate, matchesSearch } from "@life-os/kernel";
 import { z } from "zod";
 import { NotesPage } from "./NotesPage";
 import { createNotesService, preview } from "./service";
@@ -16,6 +16,16 @@ export const notesModule = defineModule({
 
   nav: [{ label: "الملاحظات", icon: "notebook", path: "/notes", order: 50 }],
   routes: [{ path: "/notes", component: NotesPage }],
+
+  metrics: (ctx) => {
+    const service = createNotesService(ctx);
+    return {
+      async report(from, to) {
+        const touched = await service.notes.list((n) => { const d = localDate(new Date(n.updatedAt)); return d >= from && d <= to; });
+        return { metrics: [{ id: "notes-touched", label: "ملاحظات مكتوبة", icon: "notebook", value: touched.length, format: "count" }] };
+      },
+    };
+  },
 
   entities: (ctx) => {
     const service = createNotesService(ctx);

@@ -81,6 +81,9 @@ importers:
       '@life-os/module-planning':
         specifier: workspace:*
         version: link:../../modules/planning
+      '@life-os/module-reviews':
+        specifier: workspace:*
+        version: link:../../modules/reviews
       '@life-os/ui':
         specifier: workspace:*
         version: link:../../packages/ui
@@ -224,6 +227,25 @@ importers:
         version: 19.3.1
 
   modules/planning:
+    dependencies:
+      '@life-os/kernel':
+        specifier: workspace:*
+        version: link:../../packages/kernel
+      '@life-os/ui':
+        specifier: workspace:*
+        version: link:../../packages/ui
+      zod:
+        specifier: ^3.25.0
+        version: 3.25.76
+    devDependencies:
+      '@types/react':
+        specifier: ^19.0.0
+        version: 19.3.3
+      react:
+        specifier: ^19.1.0
+        version: 19.3.1
+
+  modules/reviews:
     dependencies:
       '@life-os/kernel':
         specifier: workspace:*

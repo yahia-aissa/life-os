@@ -94,7 +94,10 @@ function AutoSaveText({ value, onSave, placeholder, rows = 3 }: { value: string;
     onSave(v);
     setStatus("saved");
   };
-  useEffect(() => () => clearTimeout(timer.current), []);
+  const pendingText = useRef(text);
+  pendingText.current = text;
+  // flush unsaved text when the card unmounts (e.g. switching days or pages)
+  useEffect(() => () => flush(pendingText.current), []); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <div className="relative">

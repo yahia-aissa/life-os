@@ -1,4 +1,4 @@
-import { areaById, defineModule, matchesSearch } from "@life-os/kernel";
+import { areaById, defineModule, localDate, matchesSearch } from "@life-os/kernel";
 import { z } from "zod";
 import { FocusGoalsWidget } from "./FocusGoalsWidget";
 import { GoalsPage } from "./GoalsPage";
@@ -21,6 +21,25 @@ export const goalsModule = defineModule({
     { id: "goals-still", prompt: "هل ما زالت أهدافك الحالية مهمة لك؟ ماذا تغيّر؟", periods: ["weekly", "monthly"] },
     { id: "goals-next", prompt: "ما الخطوة الواحدة التي ستُحدث أكبر فرق في أهم هدف الأسبوع القادم؟", periods: ["weekly"] },
   ],
+
+  metrics: (ctx) => {
+    const service = createGoalsService(ctx);
+    return {
+      async report(from, to) {
+        const goals = await service.goals.list();
+        const active = goals.filter((g) => g.status === "active");
+        const completed = goals.filter((g) => g.status === "done" && localDate(new Date(g.updatedAt)) >= from && localDate(new Date(g.updatedAt)) <= to);
+        const byArea: Record<string, number> = {};
+        for (const g of active) if (g.areaId) byArea[g.areaId] = (byArea[g.areaId] ?? 0) + 1;
+        return {
+          metrics: active.length
+            ? [{ id: "goals-progress", label: "تقدم الأهداف", icon: "goals", value: Math.round(active.reduce((s, g) => s + goalProgress(g), 0) / active.length), format: "percent", byArea }]
+            : [],
+          highlights: completed.map((g) => `حققت هدف «${g.title}» 🎉`),
+        };
+      },
+    };
+  },
 
   entities: (ctx) => {
     const service = createGoalsService(ctx);
