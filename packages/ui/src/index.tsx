@@ -9,6 +9,7 @@ import { clsx, type ClassValue } from "clsx";
 import {
   CalendarDays,
   Check,
+  Download,
   CheckSquare,
   Flag,
   Home,
@@ -20,6 +21,7 @@ import {
   Sparkles,
   Target,
   Trash2,
+  Upload,
   type LucideIcon,
 } from "lucide-react";
 import { forwardRef, type ButtonHTMLAttributes, type HTMLAttributes, type InputHTMLAttributes, type ReactNode } from "react";
@@ -43,6 +45,8 @@ const icons: Record<string, LucideIcon> = {
   plus: Plus,
   check: Check,
   trash: Trash2,
+  download: Download,
+  upload: Upload,
 };
 
 export function Icon({ name, className }: { name: string; className?: string }) {

@@ -4,7 +4,11 @@ import { Link, Outlet } from "@tanstack/react-router";
 
 function useNavItems() {
   const kernel = useKernel();
-  return [{ label: "اليوم", icon: "home", path: "/", moduleId: "core" }, ...kernel.nav];
+  return [
+    { label: "اليوم", icon: "home", path: "/", moduleId: "core" },
+    ...kernel.nav,
+    { label: "الإعدادات", icon: "settings", path: "/settings", moduleId: "core" },
+  ];
 }
 
 export function Shell() {

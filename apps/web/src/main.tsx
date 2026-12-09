@@ -11,11 +11,14 @@ import { createRoot } from "react-dom/client";
 import { installedModules } from "./modules";
 import { Shell } from "./Shell";
 import "./styles.css";
+import { SettingsPage } from "./SettingsPage";
 import { TodayPage } from "./TodayPage";
 
 function buildRouter(kernel: Kernel) {
   const rootRoute = createRootRoute({ component: Shell });
   const todayRoute = createRoute({ getParentRoute: () => rootRoute, path: "/", component: TodayPage });
+
+  const settingsRoute = createRoute({ getParentRoute: () => rootRoute, path: "/settings", component: SettingsPage });
 
   // Every module route is registered from its manifest — no edits here when adding modules.
   const moduleRoutes = kernel.routes.map((r) =>
@@ -26,7 +29,7 @@ function buildRouter(kernel: Kernel) {
     }),
   );
 
-  return createRouter({ routeTree: rootRoute.addChildren([todayRoute, ...moduleRoutes]) });
+  return createRouter({ routeTree: rootRoute.addChildren([todayRoute, settingsRoute, ...moduleRoutes]) });
 }
 
 async function boot() {
