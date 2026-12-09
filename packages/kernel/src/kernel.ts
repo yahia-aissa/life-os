@@ -4,6 +4,7 @@ import { createEventBus, type EventBus } from "./events";
 import { nowIso, uuidv7 } from "./ids";
 import { createLinksApi, LINKS_SCHEMA, LINKS_TABLE, type Link, type LinksApi } from "./links";
 import type {
+  AgendaItem,
   AiTool,
   EntityInfo,
   EntityProvider,
@@ -41,6 +42,7 @@ export interface Kernel {
   readonly reviewQuestions: readonly (ReviewQuestion & { moduleId: string })[];
   aiTools(): (AiTool & { moduleId: string })[];
   context(moduleId: string): ModuleContext;
+  agenda(from: string, to: string): Promise<AgendaItem[]>;
   readonly entities: {
     providers(): (EntityProvider & { moduleId: string })[];
     resolve(ref: { type: string; id: string }): Promise<EntityInfo | undefined>;
@@ -156,6 +158,7 @@ export async function createKernel(options: KernelOptions): Promise<Kernel> {
   }
 
   const providers = modules.flatMap((m) => (m.entities?.(contexts.get(m.id)!) ?? []).map((p) => ({ ...p, moduleId: m.id })));
+  const agendas = modules.flatMap((m) => (m.agenda ? [m.agenda(contexts.get(m.id)!)] : []));
   const providerByType = new Map(providers.map((p) => [p.type, p]));
 
   const withId = <T,>(m: ModuleManifest, items: T[] | undefined) =>
@@ -180,6 +183,13 @@ export async function createKernel(options: KernelOptions): Promise<Kernel> {
       const ctx = contexts.get(moduleId);
       if (!ctx) throw new Error(`Module "${moduleId}" is not installed`);
       return ctx;
+    },
+    async agenda(from, to) {
+      const all = await Promise.all(agendas.map((a) => a.items(from, to).catch((error) => {
+        console.error("[agenda] provider failed", error);
+        return [] as AgendaItem[];
+      })));
+      return all.flat().sort((a, b) => a.date.localeCompare(b.date) || (a.start ?? -1) - (b.start ?? -1));
     },
     entities: {
       providers: () => providers,

@@ -92,6 +92,25 @@ export interface EntityProvider {
   search(query: string, limit: number): Promise<EntityInfo[]>;
 }
 
+/** Something that belongs on a given day in the calendar / today view (a task due, a review, …). */
+export interface AgendaItem {
+  key: string;
+  date: string;
+  /** minutes since midnight; omitted for all-day items */
+  start?: number;
+  end?: number;
+  title: string;
+  icon: string;
+  path: string;
+  done?: boolean;
+  /** source entity, so the calendar can link a time block to it */
+  ref?: { type: string; id: string };
+}
+
+export interface AgendaProvider {
+  items(from: string, to: string): Promise<AgendaItem[]>;
+}
+
 export interface ModuleContext {
   moduleId: string;
   events: EventBus;
@@ -122,6 +141,8 @@ export interface ModuleManifest {
   setup?(ctx: ModuleContext): void | Promise<void>;
   /** Declarative event subscriptions, wired by the kernel. */
   subscriptions?: (ctx: ModuleContext) => EventSubscriptions;
+  /** Day-bound items this module contributes to calendar views. */
+  agenda?: (ctx: ModuleContext) => AgendaProvider;
   /** Item types this module exposes to linking, global search and the AI. */
   entities?: (ctx: ModuleContext) => EntityProvider[];
   /** Tools the AI assistant can use in this module. */

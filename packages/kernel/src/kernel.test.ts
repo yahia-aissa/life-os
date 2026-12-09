@@ -207,3 +207,13 @@ describe("entity registry", () => {
     kernel.close();
   });
 });
+
+describe("agenda", () => {
+  it("merges and sorts items from all modules", async () => {
+    const m = (id: string, items: { date: string; start?: number; title: string }[]) =>
+      defineModule({ id, name: id, version: "1", agenda: () => ({ items: async (from, to) => items.filter((i) => i.date >= from && i.date <= to).map((i) => ({ ...i, key: i.title, icon: "x", path: "/" })) }) });
+    const kernel = await createKernel({ modules: [m("aaa", [{ date: "2026-12-10", start: 600, title: "ب" }, { date: "2026-12-12", title: "خارج" }]), m("bbb", [{ date: "2026-12-10", title: "أ" }])], dbName: freshDb() });
+    expect((await kernel.agenda("2026-12-10", "2026-12-11")).map((i) => i.title)).toEqual(["أ", "ب"]);
+    kernel.close();
+  });
+});

@@ -33,6 +33,16 @@ export const planningModule = defineModule({
     { id: "planning-carry", prompt: "ما المهام التي تأجلت أكثر من مرة، ولماذا؟", periods: ["weekly"] },
   ],
 
+  agenda: (ctx) => {
+    const service = createTasksService(ctx);
+    return {
+      items: async (from, to) =>
+        (await service.repo.list((t) => t.dueDate !== null && t.dueDate >= from && t.dueDate <= to)).map((t) => ({
+          key: `task:${t.id}`, date: t.dueDate!, title: t.title, icon: "tasks", path: "/tasks", done: t.status === "done", ref: { type: "task", id: t.id },
+        })),
+    };
+  },
+
   entities: (ctx) => {
     const service = createTasksService(ctx);
     const info = (t: { id: string; title: string; status: string; dueDate: string | null }) => ({
