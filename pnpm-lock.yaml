@@ -57,6 +57,9 @@ importers:
 
   apps/web:
     dependencies:
+      '@fontsource/alexandria':
+        specifier: 5.3.1
+        version: 5.3.1
       '@fontsource/ibm-plex-sans-arabic':
         specifier: ^5.2.0
         version: 5.3.1
@@ -620,6 +623,9 @@ packages:
 
   '@floating-ui/utils@0.2.12':
     resolution: {integrity: sha512-HpCo8tmWzLVad5s2d19EhAz5zqrrQ6s69qd6moPMQvkOuSwDT1YgRfWSVuc4ennqrgv3OHppiOGMQ7oC13yIww==}
+
+  '@fontsource/alexandria@5.3.1':
+    resolution: {integrity: sha512-4dSkUYNMUm0b2Nzr4wqTBI5YL3G3vlKvjA3hSdHB6Cn2iC+dLJdOQ9JnD2mkjP6tm00H20aXMpQYHqPCChtO8g==}
 
   '@fontsource/ibm-plex-sans-arabic@5.3.1':
     resolution: {integrity: sha512-MGCFBnmbHH3AAsJCVVQE6MteuXGHhTub4RiRkgWog/Gqso7U1tGVQfH7Y6QgxKaF5am/b3i4g1wMvA/OpKuafw==}
@@ -1994,6 +2000,8 @@ snapshots:
 
   '@floating-ui/utils@0.2.12':
     optional: true
+
+  '@fontsource/alexandria@5.3.1': {}
 
   '@fontsource/ibm-plex-sans-arabic@5.3.1': {}
 

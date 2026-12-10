@@ -11,6 +11,7 @@
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
+    "@fontsource/alexandria": "5.3.1",
     "@fontsource/ibm-plex-sans-arabic": "^5.2.0",
     "@life-os/kernel": "workspace:*",
     "@life-os/module-analytics": "workspace:*",

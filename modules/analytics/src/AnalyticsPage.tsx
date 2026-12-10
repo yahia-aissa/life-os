@@ -1,17 +1,20 @@
 import { addDays, areaById, LIFE_AREAS, localDate, WEEKDAY_NAMES, type Metric } from "@life-os/kernel";
 import { useKernel, useLiveQuery } from "@life-os/kernel/react";
-import { BarChart, Card, CardHeader, EmptyState, Icon, LineChart, PageHeader, Signed, Stat, Tabs, type ChartPoint } from "@life-os/ui";
+import { BarChart, Card, CardHeader, EmptyState, Icon, LineChart, PageHeader, Signed, Stat, Tabs, type ChartPoint, type Tone } from "@life-os/ui";
 import { useState } from "react";
 import { areaShares, bestWeekday, biggestChanges, buckets, previousPeriod, type Range } from "./logic";
 
 const KEY_METRICS = ["tasks-done", "habits-rate", "goals-progress", "journal-mood", "focus-hours", "learning-hours"];
+/** Same tint per area everywhere in the app (Today tiles use the same families). */
+const TONES: Record<string, Tone> = { "tasks-done": "amber", "habits-rate": "violet", "goals-progress": "sky", "journal-mood": "rose" };
 
 export function fmt(m: Pick<Metric, "value" | "format" | "suffix">): string {
   if (m.value === null) return "—";
   switch (m.format) {
     case "percent": return `${m.value}%`;
     case "hours": return `${m.value} س`;
-    case "score": return `${m.value}${m.suffix ? ` ${m.suffix}` : ""}`;
+    // "3.8 / 5" is Latin-digit maths: isolate it left-to-right so RTL text doesn't flip it to "5 / 3.8"
+    case "score": return m.suffix ? `\u2066${m.value} ${m.suffix}\u2069` : String(m.value);
     default: return String(m.value);
   }
 }
@@ -72,8 +75,8 @@ export function AnalyticsPage() {
               const d = m.value !== null && p?.value != null ? m.value - p.value : null;
               const good = d !== null && (m.higherIsBetter === false ? d < 0 : d > 0);
               return (
-                <Stat key={m.id} icon={m.icon} label={m.label} value={fmt(m)}
-                  delta={d !== null && Math.abs(d) >= (m.format === "score" || m.format === "hours" ? 0.05 : 0.5) ? <span className={good ? "text-accent" : "text-warn"}><Signed value={d} digits={m.format === "score" || m.format === "hours" ? 1 : 0} /> عن الفترة السابقة</span> : "دون تغيير يذكر"} />
+                <Stat key={m.id} icon={m.icon} label={m.label} value={fmt(m)} tone={TONES[m.id] ?? "glass"}
+                  delta={d !== null && Math.abs(d) >= (m.format === "score" || m.format === "hours" ? 0.05 : 0.5) ? <span className={TONES[m.id] ? "font-semibold" : good ? "text-accent" : "text-warn"}><Signed value={d} digits={m.format === "score" || m.format === "hours" ? 1 : 0} /> عن الفترة السابقة</span> : "دون تغيير يذكر"} />
               );
             })}
           </div>

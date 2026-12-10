@@ -141,13 +141,13 @@ export function AssistantPage() {
           <div ref={bottom} />
         </div>
 
-        <div className="sticky bottom-20 mt-6 bg-canvas pb-2 pt-2 md:bottom-0">
+        <div className="sticky bottom-24 mt-6 pb-2 pt-2 md:bottom-3">
           <div className="mb-2 flex flex-wrap gap-2">
             {QUICK.map((c) => (
               <button key={c} type="button" disabled={busy} onClick={() => send(c)} className="rounded-full border border-line bg-surface px-3 py-1.5 text-xs text-muted transition-colors hover:border-accent/40 hover:text-ink disabled:opacity-50">{c}</button>
             ))}
           </div>
-          <form onSubmit={(e) => { e.preventDefault(); void send(text); }} className="flex items-end gap-2 rounded-2xl border border-line bg-surface p-2 shadow-sm focus-within:border-accent">
+          <form onSubmit={(e) => { e.preventDefault(); void send(text); }} className="glass flex items-end gap-2 rounded-3xl border border-line p-2 shadow-[0_20px_50px_-24px_rgb(0_0_0/0.9)] focus-within:border-accent/60">
             <textarea
               value={text}
               onChange={(e) => setText(e.target.value)}

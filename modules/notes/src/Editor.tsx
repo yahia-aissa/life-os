@@ -102,7 +102,7 @@ function Toolbar({ editor }: { editor: TiptapEditor }) {
   );
   const c = () => editor.chain().focus();
   return (
-    <div className="sticky top-0 z-10 -mx-2 mb-4 flex flex-wrap items-center gap-0.5 rounded-xl border border-line bg-surface/95 p-1 backdrop-blur">
+    <div className="sticky top-0 z-10 -mx-2 mb-4 flex flex-wrap items-center gap-0.5 glass rounded-xl border border-line p-1">
       {btn("عنوان كبير", state.h2, () => c().toggleHeading({ level: 2 }).run(), "H2")}
       {btn("عنوان فرعي", state.h3, () => c().toggleHeading({ level: 3 }).run(), "H3")}
       <span className="mx-1 h-5 w-px bg-line" />

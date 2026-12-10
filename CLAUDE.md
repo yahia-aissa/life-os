@@ -43,7 +43,9 @@ docs/             ARCHITECTURE.md, MVP.md, adr/
 - All UI text in Arabic. `dir="rtl"` is global.
 - Use logical utilities only: `ms- me- ps- pe- start- end- text-start border-s`.
   Never `ml- mr- pl- pr- left- right- text-left`.
-- Colors only through tokens: `bg-surface text-ink text-muted bg-accent border-line …`.
+- Colors only through tokens: `bg-surface text-ink text-muted bg-accent border-line …` (dark "evening glass" theme, ADR-0005).
+- Panels that float over content use the `glass` class. Tinted number tiles use `<Stat tone>`:
+  tasks `amber`, habits `violet`, goals `sky`, journal `rose` — the same everywhere.
 - Reuse `@life-os/ui` components; add new shared components there, not in modules.
 - Numbers use Latin digits (`-u-nu-latn`).
 

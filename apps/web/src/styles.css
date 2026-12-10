@@ -3,21 +3,27 @@
 @import "@fontsource/ibm-plex-sans-arabic/500.css";
 @import "@fontsource/ibm-plex-sans-arabic/600.css";
 @import "@fontsource/ibm-plex-sans-arabic/700.css";
+@import "@fontsource/alexandria/500.css";
+@import "@fontsource/alexandria/600.css";
+@import "@fontsource/alexandria/700.css";
 
 /* Scan workspace packages for class names */
 @source "../../../packages/ui/src";
 @source "../../../modules";
 
 /*
- * Design tokens. Light = warm paper; dark = deep ink.
- * Accent: deep teal — calm and focused, legible against both.
+ * Design tokens — "evening glass": a deep plum night with warm amber and
+ * violet light behind translucent panels. One theme (dark).
+ * Accent: honey amber. Module tints (tiles, charts): amber, violet, rose, sky.
  */
 @theme {
   --font-sans: "IBM Plex Sans Arabic", system-ui, sans-serif;
+  --font-display: "Alexandria", "IBM Plex Sans Arabic", system-ui, sans-serif;
 
   --color-canvas: var(--canvas);
   --color-surface: var(--surface);
   --color-surface-2: var(--surface-2);
+  --color-panel: var(--panel);
   --color-line: var(--line);
   --color-ink: var(--ink);
   --color-muted: var(--muted);
@@ -27,52 +33,74 @@
   --color-on-accent: var(--on-accent);
   --color-danger: var(--danger);
   --color-warn: var(--warn);
+  --color-violet: var(--violet);
+  --color-rose: var(--rose);
+  --color-sky: var(--sky);
 }
 
 :root {
-  --canvas: #f7f5f0;
-  --surface: #ffffff;
-  --surface-2: #f1eee7;
-  --line: #e6e1d6;
-  --ink: #1d2125;
-  --muted: #646b73;
-  --faint: #a3a8ad;
-  --accent: #0f766e;
-  --accent-strong: #0b5f58;
-  --on-accent: #ffffff;
-  --danger: #c2410c;
-  --warn: #b7791f;
-  color-scheme: light;
+  --canvas: #17121c;
+  --surface: rgb(255 255 255 / 0.05);
+  --surface-2: rgb(255 255 255 / 0.085);
+  --panel: rgb(31 24 37 / 0.92);
+  --line: rgb(255 255 255 / 0.1);
+  --ink: #f6f0ea;
+  --muted: #b9adbb;
+  --faint: #908598;
+  --accent: #f6b46c;
+  --accent-strong: #ffc98f;
+  --on-accent: #2b1404;
+  --danger: #ff8f7e;
+  --warn: #ffd166;
+  --violet: #a99bff;
+  --rose: #f290b4;
+  --sky: #86bdff;
+
+  --grad-accent: linear-gradient(135deg, #f9c07c 0%, #ee8350 100%);
+  --grad-amber: linear-gradient(140deg, #f7b86f 0%, #ec7a49 100%);
+  --grad-violet: linear-gradient(140deg, #6c5ce7 0%, #4630b8 100%);
+  --grad-rose: linear-gradient(140deg, #c64c78 0%, #9c3570 100%);
+  --grad-sky: linear-gradient(140deg, #3a74d6 0%, #2a4fc0 100%);
+  color-scheme: dark;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --canvas: #14171a;
-    --surface: #1b1f23;
-    --surface-2: #23282d;
-    --line: #2e343a;
-    --ink: #eceae5;
-    --muted: #9aa1a8;
-    --faint: #626a72;
-    --accent: #2dd4bf;
-    --accent-strong: #5eead4;
-    --on-accent: #062a27;
-    --danger: #fb923c;
-    --warn: #fbbf24;
-    color-scheme: dark;
-  }
-}
-
-html,
-body {
+html {
   background: var(--canvas);
-  color: var(--ink);
-  font-family: var(--font-sans);
-  -webkit-font-smoothing: antialiased;
 }
 
 body {
   min-height: 100dvh;
+  color: var(--ink);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  /* warm light from the top corner, violet from the other, a rose ember below */
+  background:
+    radial-gradient(64rem 40rem at 10% -8%, rgb(236 146 84 / 0.4), transparent 62%),
+    radial-gradient(48rem 34rem at 96% 8%, rgb(108 82 214 / 0.26), transparent 60%),
+    radial-gradient(56rem 34rem at 45% 110%, rgb(198 76 120 / 0.26), transparent 62%),
+    var(--canvas);
+  background-attachment: fixed;
+}
+
+::selection {
+  background: rgb(246 180 108 / 0.35);
+}
+
+/* Glass panel for things that float over content (sidebar, dialogs, sheets). */
+.glass {
+  background: var(--panel);
+  backdrop-filter: blur(24px) saturate(140%);
+  -webkit-backdrop-filter: blur(24px) saturate(140%);
+}
+
+/* Slim, quiet scrollbars */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgb(255 255 255 / 0.14) transparent;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
 }
 
 /* ---------- Rich text (notes) ---------- */
@@ -92,7 +120,7 @@ body {
 .note-prose ul[data-type="taskList"] li > label { margin-top: 0.45em; }
 .note-prose ul[data-type="taskList"] input[type="checkbox"] { accent-color: var(--accent); width: 1rem; height: 1rem; }
 .note-prose ul[data-type="taskList"] li[data-checked="true"] > div { color: var(--faint); text-decoration: line-through; }
-.note-prose blockquote { border-inline-start: 4px solid color-mix(in oklab, var(--accent) 50%, transparent); background: var(--surface-2); padding: 0.5rem 1rem; border-radius: 0.5rem; color: var(--muted); }
+.note-prose blockquote { border-inline-start: 3px solid color-mix(in oklab, var(--accent) 60%, transparent); background: var(--surface-2); padding: 0.5rem 1rem; border-radius: 0.5rem; color: var(--muted); }
 .note-prose a { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
 .note-prose code { background: var(--surface-2); border-radius: 0.3rem; padding: 0.1rem 0.35rem; font-size: 0.9em; }
 .note-prose hr { border-color: var(--line); }

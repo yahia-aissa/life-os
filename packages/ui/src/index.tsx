@@ -58,6 +58,7 @@ import {
 import {
   forwardRef,
   useEffect,
+  useId,
   useState,
   type ButtonHTMLAttributes,
   type HTMLAttributes,
@@ -136,14 +137,14 @@ export const Button = forwardRef<
     <button
       ref={ref}
       className={cn(
-        "inline-flex items-center justify-center gap-2 rounded-xl font-medium transition-colors",
+        "inline-flex items-center justify-center gap-2 rounded-xl font-medium transition-[background,color,filter,box-shadow]",
         "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-50",
         size === "md" && "h-10 px-4 text-sm",
         size === "sm" && "h-8 px-3 text-xs",
         size === "icon" && "size-9",
-        variant === "primary" && "bg-accent text-on-accent hover:bg-accent-strong",
+        variant === "primary" && "bg-[image:var(--grad-accent)] font-semibold text-on-accent shadow-[0_10px_28px_-12px_rgb(238_131_80/0.8)] hover:brightness-110",
         variant === "ghost" && "text-muted hover:bg-surface-2 hover:text-ink",
-        variant === "subtle" && "bg-surface-2 text-ink hover:bg-line",
+        variant === "subtle" && "border border-line bg-surface-2 text-ink hover:bg-white/[0.13]",
         variant === "danger" && "text-danger hover:bg-danger/10",
         className,
       )}
@@ -158,8 +159,8 @@ export const Input = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputE
       <input
         ref={ref}
         className={cn(
-          "h-11 w-full rounded-xl border border-line bg-surface px-4 text-sm text-ink",
-          "placeholder:text-faint focus:border-accent focus:outline-none focus:ring-4 focus:ring-accent/15",
+          "h-11 w-full rounded-xl border border-line bg-white/[0.04] px-4 text-sm text-ink",
+          "placeholder:text-faint focus:border-accent/60 focus:outline-none focus:ring-4 focus:ring-accent/15",
           className,
         )}
         {...props}
@@ -171,7 +172,11 @@ export const Input = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputE
 export function Card({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
   return (
     <div
-      className={cn("rounded-2xl border border-line bg-surface p-5 shadow-[0_1px_2px_rgb(0_0_0/0.04)]", className)}
+      className={cn(
+        "rounded-3xl border border-line bg-[linear-gradient(180deg,rgb(255_255_255/0.075),rgb(255_255_255/0.035))] p-5",
+        "shadow-[inset_0_1px_0_rgb(255_255_255/0.06),0_24px_48px_-32px_rgb(0_0_0/0.8)]",
+        className,
+      )}
       {...props}
     />
   );
@@ -195,8 +200,8 @@ export function Badge({ className, tone = "neutral", ...props }: HTMLAttributes<
       className={cn(
         "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium",
         tone === "neutral" && "bg-surface-2 text-muted",
-        tone === "accent" && "bg-accent/10 text-accent",
-        tone === "danger" && "bg-danger/10 text-danger",
+        tone === "accent" && "bg-accent/15 text-accent",
+        tone === "danger" && "bg-danger/15 text-danger",
         tone === "warn" && "bg-warn/15 text-warn",
         className,
       )}
@@ -215,7 +220,7 @@ export function Checkbox({ checked, onChange, label }: { checked: boolean; onCha
       onClick={() => onChange(!checked)}
       className={cn(
         "grid size-5 shrink-0 place-items-center rounded-md border-[1.5px] transition-colors",
-        checked ? "border-accent bg-accent text-on-accent" : "border-faint hover:border-accent",
+        checked ? "border-transparent bg-[image:var(--grad-accent)] text-on-accent" : "border-faint hover:border-accent",
       )}
     >
       {checked && <Check className="size-3.5" strokeWidth={3} />}
@@ -226,7 +231,7 @@ export function Checkbox({ checked, onChange, label }: { checked: boolean; onCha
 export function EmptyState({ icon, title, hint }: { icon: string; title: string; hint?: string }) {
   return (
     <div className="flex flex-col items-center justify-center gap-2 py-10 text-center">
-      <div className="grid size-12 place-items-center rounded-2xl bg-accent/10 text-accent">
+      <div className="grid size-12 place-items-center rounded-2xl bg-accent/10 text-accent ring-1 ring-accent/20">
         <Icon name={icon} />
       </div>
       <p className="text-sm font-medium text-ink">{title}</p>
@@ -239,7 +244,7 @@ export function PageHeader({ title, subtitle, action }: { title: string; subtitl
   return (
     <header className="mb-6 flex flex-wrap items-end justify-between gap-4">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight text-ink">{title}</h1>
+        <h1 className="font-display text-[26px] font-semibold leading-snug text-ink md:text-[30px]">{title}</h1>
         {subtitle && <p className="mt-1 text-sm text-muted">{subtitle}</p>}
       </div>
       {action}
@@ -249,7 +254,7 @@ export function PageHeader({ title, subtitle, action }: { title: string; subtitl
 
 export function Tabs<T extends string>({ value, onChange, items }: { value: T; onChange: (v: T) => void; items: { value: T; label: string; count?: number }[] }) {
   return (
-    <div className="inline-flex gap-1 rounded-xl bg-surface-2 p-1" role="tablist">
+    <div className="inline-flex gap-1 rounded-2xl border border-line bg-white/[0.04] p-1" role="tablist">
       {items.map((item) => (
         <button
           key={item.value}
@@ -257,8 +262,8 @@ export function Tabs<T extends string>({ value, onChange, items }: { value: T; o
           aria-selected={value === item.value}
           onClick={() => onChange(item.value)}
           className={cn(
-            "flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors",
-            value === item.value ? "bg-surface text-ink shadow-sm" : "text-muted hover:text-ink",
+            "flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium transition-colors",
+            value === item.value ? "bg-white/[0.14] text-ink shadow-[inset_0_1px_0_rgb(255_255_255/0.08)]" : "text-muted hover:text-ink",
           )}
         >
           {item.label}
@@ -271,10 +276,11 @@ export function Tabs<T extends string>({ value, onChange, items }: { value: T; o
   );
 }
 
-export function Progress({ value, className, tone = "accent" }: { value: number; className?: string; tone?: "accent" | "warn" }) {
+/** `tile` draws in the surrounding text colour, for use on a tinted Stat. */
+export function Progress({ value, className, tone = "accent" }: { value: number; className?: string; tone?: "accent" | "warn" | "tile" }) {
   return (
-    <div className={cn("h-1.5 overflow-hidden rounded-full bg-surface-2", className)} role="progressbar" aria-valuenow={Math.round(value)} aria-valuemin={0} aria-valuemax={100}>
-      <div className={cn("h-full rounded-full transition-all duration-500", tone === "accent" ? "bg-accent" : "bg-warn")} style={{ width: `${Math.max(0, Math.min(100, value))}%` }} />
+    <div className={cn("h-1.5 overflow-hidden rounded-full", tone === "tile" ? "bg-black/20" : "bg-white/[0.08]", className)} role="progressbar" aria-valuenow={Math.round(value)} aria-valuemin={0} aria-valuemax={100}>
+      <div className={cn("h-full rounded-full transition-all duration-500", tone === "accent" ? "bg-[image:var(--grad-accent)]" : tone === "warn" ? "bg-warn" : "bg-current")} style={{ width: `${Math.max(0, Math.min(100, value))}%` }} />
     </div>
   );
 }
@@ -283,12 +289,19 @@ export function Ring({ value, size = 40, stroke = 4, children }: { value: number
   const r = (size - stroke) / 2;
   const c = 2 * Math.PI * r;
   const v = Math.max(0, Math.min(100, value));
+  const id = useId();
   return (
     <div className="relative grid shrink-0 place-items-center" style={{ width: size, height: size }}>
       <svg width={size} height={size} className="-rotate-90" aria-hidden>
-        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="var(--surface-2)" strokeWidth={stroke} />
+        <defs>
+          <linearGradient id={id} x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stopColor="#f9c07c" />
+            <stop offset="1" stopColor="#ee8350" />
+          </linearGradient>
+        </defs>
+        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="rgb(255 255 255 / 0.09)" strokeWidth={stroke} />
         {v > 0 && (
-          <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="var(--accent)" strokeWidth={stroke} strokeLinecap="round" strokeDasharray={c} strokeDashoffset={c * (1 - v / 100)} className="transition-all duration-500" />
+          <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={`url(#${CSS.escape(id)})`} strokeWidth={stroke} strokeLinecap="round" strokeDasharray={c} strokeDashoffset={c * (1 - v / 100)} className="transition-all duration-500" />
         )}
       </svg>
       <div className="absolute inset-0 grid place-items-center text-[10px] font-semibold">{children}</div>
@@ -296,22 +309,46 @@ export function Ring({ value, size = 40, stroke = 4, children }: { value: number
   );
 }
 
-export function Stat({ label, value, delta, icon }: { label: string; value: ReactNode; delta?: ReactNode; icon: string }) {
+/** Colour families for tiles. Each module keeps the same one everywhere (colour follows the thing, never its rank). */
+export type Tone = "glass" | "amber" | "violet" | "rose" | "sky";
+
+const TONE_BG: Record<Exclude<Tone, "glass">, string> = {
+  amber: "bg-[image:var(--grad-amber)] text-on-accent",
+  violet: "bg-[image:var(--grad-violet)] text-white",
+  rose: "bg-[image:var(--grad-rose)] text-white",
+  sky: "bg-[image:var(--grad-sky)] text-white",
+};
+
+/** A number with its label. Tinted tones are solid gradient tiles; "glass" sits quietly on the page. */
+export function Stat({ label, value, delta, icon, tone = "glass", children, className }: { label: string; value: ReactNode; delta?: ReactNode; icon: string; tone?: Tone; children?: ReactNode; className?: string }) {
+  const tinted = tone !== "glass";
   return (
-    <div className="rounded-2xl border border-line bg-surface p-4">
-      <div className="flex items-center gap-2 text-xs text-muted">
-        <Icon name={icon} className="size-4" />
+    <div
+      className={cn(
+        "relative overflow-hidden rounded-3xl p-4",
+        tinted
+          ? cn(TONE_BG[tone], "shadow-[inset_0_1px_0_rgb(255_255_255/0.25),0_18px_40px_-22px_rgb(0_0_0/0.9)]")
+          : "border border-line bg-[linear-gradient(180deg,rgb(255_255_255/0.075),rgb(255_255_255/0.035))]",
+        className,
+      )}
+    >
+      {tinted && <span aria-hidden className="pointer-events-none absolute -end-10 -top-12 size-32 rounded-full bg-white/20 blur-2xl" />}
+      <div className={cn("relative flex items-center gap-2 text-xs font-medium", tinted ? "opacity-90" : "text-muted")}>
+        <span className={cn("grid size-7 place-items-center rounded-full", tinted ? "bg-white/20" : "bg-white/[0.07]")}>
+          <Icon name={icon} className="size-4" />
+        </span>
         {label}
       </div>
-      <p className="mt-2 text-2xl font-bold tracking-tight">{value}</p>
-      {delta && <p className="mt-0.5 text-[11px] text-muted">{delta}</p>}
+      <p className="relative mt-3 font-display text-[28px] font-semibold leading-none">{value}</p>
+      {delta && <p className={cn("relative mt-2 text-[11px]", tinted ? "opacity-90" : "text-muted")}>{delta}</p>}
+      {children && <div className="relative mt-3">{children}</div>}
     </div>
   );
 }
 
 export function IconBubble({ icon, className, muted }: { icon: string; className?: string; muted?: boolean }) {
   return (
-    <span className={cn("grid size-9 shrink-0 place-items-center rounded-xl", muted ? "bg-surface-2 text-muted" : "bg-accent/10 text-accent", className)}>
+    <span className={cn("grid size-9 shrink-0 place-items-center rounded-xl", muted ? "bg-surface-2 text-muted" : "bg-accent/12 text-accent ring-1 ring-accent/15", className)}>
       <Icon name={icon} className="size-[18px]" />
     </span>
   );
@@ -332,8 +369,8 @@ export const Textarea = forwardRef<HTMLTextAreaElement, TextareaHTMLAttributes<H
     <textarea
       ref={ref}
       className={cn(
-        "min-h-20 w-full resize-y rounded-xl border border-line bg-surface px-4 py-3 text-sm leading-7 text-ink",
-        "placeholder:text-faint focus:border-accent focus:outline-none focus:ring-4 focus:ring-accent/15",
+        "min-h-20 w-full resize-y rounded-xl border border-line bg-white/[0.04] px-4 py-3 text-sm leading-7 text-ink",
+        "placeholder:text-faint focus:border-accent/60 focus:outline-none focus:ring-4 focus:ring-accent/15",
         className,
       )}
       {...props}
@@ -345,7 +382,7 @@ export const Select = forwardRef<HTMLSelectElement, SelectHTMLAttributes<HTMLSel
   return (
     <select
       ref={ref}
-      className={cn("h-11 w-full rounded-xl border border-line bg-surface px-3 text-sm text-ink focus:border-accent focus:outline-none focus:ring-4 focus:ring-accent/15", className)}
+      className={cn("h-11 w-full rounded-xl border border-line bg-panel px-3 text-sm text-ink focus:border-accent/60 focus:outline-none focus:ring-4 focus:ring-accent/15", className)}
       {...props}
     />
   );
@@ -364,7 +401,7 @@ export function ChoiceChips<T extends string | number>({ value, onChange, items,
           onClick={() => onChange(item.value)}
           className={cn(
             "rounded-xl border px-3 py-1.5 text-xs transition-colors",
-            value === item.value ? "border-accent bg-accent text-on-accent" : "border-line bg-surface text-muted hover:text-ink",
+            value === item.value ? "border-transparent bg-[image:var(--grad-accent)] font-medium text-on-accent" : "border-line bg-white/[0.04] text-muted hover:text-ink",
           )}
         >
           {item.label}
@@ -384,10 +421,10 @@ export function Dialog({ open, onClose, title, children, footer, wide }: { open:
   }, [open, onClose]);
   if (!open) return null;
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/30 p-0 backdrop-blur-[2px] sm:items-center sm:p-6" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div role="dialog" aria-modal="true" aria-label={title} className={cn("max-h-[90dvh] w-full overflow-y-auto rounded-t-3xl border border-line bg-surface p-6 shadow-xl sm:rounded-3xl", wide ? "sm:max-w-2xl" : "sm:max-w-md")}>
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-0 backdrop-blur-sm sm:items-center sm:p-6" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div role="dialog" aria-modal="true" aria-label={title} className={cn("glass max-h-[90dvh] w-full overflow-y-auto rounded-t-3xl border border-line p-6 shadow-[0_30px_80px_-20px_rgb(0_0_0/0.9)] sm:rounded-3xl", wide ? "sm:max-w-2xl" : "sm:max-w-md")}>
         <div className="mb-5 flex items-center justify-between gap-3">
-          <h2 className="text-lg font-bold">{title}</h2>
+          <h2 className="font-display text-lg font-semibold">{title}</h2>
           <Button variant="ghost" size="icon" onClick={onClose} aria-label="إغلاق"><Icon name="close" className="size-4" /></Button>
         </div>
         <div className="space-y-4">{children}</div>
@@ -441,7 +478,7 @@ export function EntityPicker<T extends PickableItem>({ onClose, onPick, search, 
 }
 
 /* ---------------------------------------------------------------------------
- * Charts — single-series, accent-coloured, RTL-aware (time flows right → left:
+ * Charts — single-series, warm amber on glass, RTL-aware (time flows right → left:
  * the first point is on the right, the newest on the left).
  * Every mark has a hover tooltip; values are also available as text.
  * ------------------------------------------------------------------------- */
@@ -458,15 +495,18 @@ export function BarChart({ data, height = 160, ariaLabel }: { data: ChartPoint[]
   const last = data.length - 1;
   return (
     <div role="img" aria-label={ariaLabel}>
-      <div className="relative flex items-end gap-1.5 border-b border-line" style={{ height }}>
+      <div className="relative flex items-end gap-1.5 border-b border-dashed border-line" style={{ height }}>
         {data.map((d, i) => (
           <div key={d.label + i} className="relative flex h-full flex-1 flex-col items-center justify-end" onMouseEnter={() => setHover(i)} onMouseLeave={() => setHover(null)}>
             {(hover === i || (hover === null && i === last)) && d.value !== null && (
-              <span className="absolute -top-1 z-10 -translate-y-full whitespace-nowrap rounded-md bg-ink px-1.5 py-0.5 text-[10px] font-semibold text-canvas">{d.display ?? d.value}</span>
+              <span className="absolute -top-1 z-10 -translate-y-full whitespace-nowrap rounded-full bg-ink px-2 py-0.5 text-[10px] font-semibold text-canvas">{d.display ?? d.value}</span>
             )}
             <div
-              className={cn("w-full max-w-10 rounded-t-[4px] transition-colors", i === last || hover === i ? "bg-accent" : "bg-accent/45")}
-              style={{ height: `${((d.value ?? 0) / max) * 88}%`, minHeight: d.value ? 2 : 0 }}
+              className={cn(
+                "w-full max-w-9 rounded-t-[10px] rounded-b-[3px] bg-[linear-gradient(180deg,#f9c07c_0%,#c98bd0_55%,rgb(169_155_255/0.35)_100%)] transition-opacity",
+                i === last || hover === i ? "opacity-100 shadow-[0_0_24px_-4px_rgb(246_180_108/0.55)]" : "opacity-45",
+              )}
+              style={{ height: `${((d.value ?? 0) / max) * 88}%`, minHeight: d.value ? 3 : 0 }}
             />
           </div>
         ))}
@@ -496,6 +536,14 @@ export function LineChart({ data, height = 160, ariaLabel, min, max }: { data: C
     cur += `${cur ? "L" : "M"}${x(i).toFixed(1)},${y(d.value).toFixed(1)} `;
   });
   if (cur) segments.push(cur);
+  // area under each segment, closed to the baseline
+  const areas = segments.map((d) => {
+    const pts = d.trim().split(" ");
+    const first = pts[0]!.slice(1).split(",")[0];
+    const lastX = pts.at(-1)!.slice(1).split(",")[0];
+    return `${d} L${lastX},${height - 8} L${first},${height - 8} Z`;
+  });
+  const gid = useId();
   const focus = hover ?? data.map((d) => d.value !== null).lastIndexOf(true);
   const fp = data[focus];
   return (
@@ -507,17 +555,28 @@ export function LineChart({ data, height = 160, ariaLabel, min, max }: { data: C
           const i = Math.round(((w - pad - px) / (w - pad * 2)) * (data.length - 1));
           setHover(Math.max(0, Math.min(data.length - 1, i)));
         }}>
+        <defs>
+          <linearGradient id={`${gid}-a`} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stopColor="#f6b46c" stopOpacity="0.32" />
+            <stop offset="1" stopColor="#f6b46c" stopOpacity="0" />
+          </linearGradient>
+          <filter id={`${gid}-g`} x="-10%" y="-40%" width="120%" height="180%">
+            <feGaussianBlur stdDeviation="4" result="b" />
+            <feMerge><feMergeNode in="b" /><feMergeNode in="SourceGraphic" /></feMerge>
+          </filter>
+        </defs>
         {[lo, (lo + hi) / 2, hi].map((v) => (
           <g key={v}>
-            <line x1={0} x2={w} y1={y(v)} y2={y(v)} stroke="var(--line)" />
+            <line x1={0} x2={w} y1={y(v)} y2={y(v)} stroke="rgb(255 255 255 / 0.07)" strokeDasharray="4 6" />
             <text x={w} y={y(v) - 4} textAnchor="end" fontSize={11} fill="var(--faint)">{Math.round(v)}</text>
           </g>
         ))}
-        {segments.map((d) => <path key={d} d={d} fill="none" stroke="var(--accent)" strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />)}
+        {areas.map((d) => <path key={d} d={d} fill={`url(#${CSS.escape(gid)}-a)`} />)}
+        {segments.map((d) => <path key={d} d={d} fill="none" stroke="var(--accent)" strokeWidth={2.5} strokeLinejoin="round" strokeLinecap="round" filter={`url(#${CSS.escape(gid)}-g)`} />)}
         {fp && fp.value !== null && (
           <g>
-            <line x1={x(focus)} x2={x(focus)} y1={0} y2={height} stroke="var(--line)" strokeDasharray="3 3" />
-            <circle cx={x(focus)} cy={y(fp.value)} r={5} fill="var(--accent)" stroke="var(--surface)" strokeWidth={2} />
+            <line x1={x(focus)} x2={x(focus)} y1={0} y2={height} stroke="rgb(255 255 255 / 0.16)" strokeDasharray="3 3" />
+            <circle cx={x(focus)} cy={y(fp.value)} r={5.5} fill="var(--accent)" stroke="var(--canvas)" strokeWidth={2.5} />
             <text x={x(focus) + (focus === 0 ? -8 : 8)} y={y(fp.value) - 10} textAnchor={focus === 0 ? "end" : "start"} fontSize={12} fontWeight={600} fill="var(--ink)">{fp.display ?? fp.value}</text>
           </g>
         )}

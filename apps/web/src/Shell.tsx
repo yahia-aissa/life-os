@@ -14,6 +14,9 @@ function useNavItems() {
   ];
 }
 
+const NAV_LINK = "flex items-center gap-3 rounded-2xl px-3 py-2.5 text-[13.5px] text-muted transition-colors hover:bg-white/[0.06] hover:text-ink";
+const NAV_ACTIVE = "!bg-[image:var(--grad-accent)] !text-on-accent font-semibold shadow-[0_10px_28px_-12px_rgb(238_131_80/0.85)]";
+
 /** Items shown in the phone's bottom bar (the rest live under "المزيد"). */
 const MOBILE_PRIMARY = ["/", "/tasks", "/habits", "/journal"];
 
@@ -39,17 +42,17 @@ export function Shell() {
   return (
     <div className="flex min-h-dvh">
       {/* Sidebar — sits on the start (right) side in RTL */}
-      <aside className="sticky top-0 hidden h-dvh w-60 shrink-0 flex-col border-e border-line bg-surface/60 px-3 py-6 md:flex">
-        <div className="mb-6 flex items-center gap-3 px-2">
-          <div className="grid size-9 place-items-center rounded-xl bg-accent text-on-accent">
+      <aside className="sticky top-0 hidden h-dvh w-64 shrink-0 flex-col border-e border-white/[0.06] bg-[rgb(12_9_16/0.55)] px-4 py-6 backdrop-blur-2xl md:flex">
+        <div className="mb-7 flex items-center gap-3 px-1">
+          <div className="grid size-10 place-items-center rounded-2xl bg-[image:var(--grad-accent)] text-on-accent shadow-[0_10px_30px_-10px_rgb(238_131_80/0.9)]">
             <Icon name="sparkles" className="size-5" />
           </div>
           <div>
-            <p className="text-sm font-bold leading-tight">نظام حياتي</p>
-            <p className="text-[11px] text-muted">Life OS</p>
+            <p className="font-display text-[15px] font-semibold leading-tight">نظام حياتي</p>
+            <p className="text-[11px] text-faint">Life OS</p>
           </div>
         </div>
-        <button type="button" onClick={() => setPalette(true)} className="mb-4 flex h-9 items-center gap-2 rounded-xl border border-line bg-surface px-3 text-xs text-faint transition-colors hover:border-accent/40">
+        <button type="button" onClick={() => setPalette(true)} className="mb-5 flex h-10 items-center gap-2 rounded-2xl border border-line bg-white/[0.04] px-3 text-xs text-faint transition-colors hover:border-accent/40">
           <Icon name="search" className="size-4" />
           <span className="flex-1 text-start">بحث أو انتقال…</span>
           <kbd className="rounded bg-surface-2 px-1.5 text-[10px]">Ctrl K</kbd>
@@ -60,8 +63,8 @@ export function Shell() {
               key={item.path}
               to={item.path}
               activeOptions={{ exact: item.path === "/" }}
-              className="flex items-center gap-3 rounded-xl px-3 py-2 text-sm text-muted transition-colors hover:bg-surface-2 hover:text-ink"
-              activeProps={{ className: "!bg-accent/10 !text-accent font-semibold" }}
+              className={NAV_LINK}
+              activeProps={{ className: NAV_ACTIVE }}
             >
               <Icon name={item.icon} />
               {item.label}
@@ -71,8 +74,8 @@ export function Shell() {
         <DesktopInstall />
         <Link
           to="/settings"
-          className="flex items-center gap-3 rounded-xl px-3 py-2 text-sm text-muted transition-colors hover:bg-surface-2 hover:text-ink"
-          activeProps={{ className: "!bg-accent/10 !text-accent font-semibold" }}
+          className={NAV_LINK}
+          activeProps={{ className: NAV_ACTIVE }}
         >
           <Icon name="settings" />
           الإعدادات
@@ -80,13 +83,13 @@ export function Shell() {
         <StorageStatus />
       </aside>
 
-      <main className="min-w-0 flex-1 px-4 pb-28 pt-6 md:px-8 md:pb-10 md:pt-8">
+      <main className="min-w-0 flex-1 px-4 pb-32 pt-6 md:px-10 md:pb-12 md:pt-9">
         <Outlet />
       </main>
 
       {/* Bottom navigation on phones */}
       <nav
-        className="fixed inset-x-0 bottom-0 z-20 flex justify-around border-t border-line bg-surface/90 px-2 pb-[max(env(safe-area-inset-bottom),0.5rem)] pt-2 backdrop-blur md:hidden"
+        className="glass fixed inset-x-3 bottom-[max(env(safe-area-inset-bottom),0.75rem)] z-20 flex justify-around rounded-[26px] border border-line px-2 py-2 shadow-[0_20px_50px_-20px_rgb(0_0_0/0.9)] md:hidden"
         aria-label="التنقل السفلي"
       >
         {primary.map((item) => (
@@ -95,21 +98,21 @@ export function Shell() {
             to={item.path}
             activeOptions={{ exact: item.path === "/" }}
             onClick={() => setMore(false)}
-            className="flex min-w-14 flex-col items-center gap-1 rounded-xl px-2 py-1 text-[11px] text-muted"
-            activeProps={{ className: "!text-accent font-semibold" }}
+            className="flex min-w-14 flex-col items-center gap-1 rounded-2xl px-2 py-1.5 text-[11px] text-muted"
+            activeProps={{ className: "!bg-accent/15 !text-accent font-semibold" }}
           >
             <Icon name={item.icon} />
             {item.label}
           </Link>
         ))}
-        <button type="button" onClick={() => setMore((m) => !m)} aria-expanded={more} className={cn("flex min-w-14 flex-col items-center gap-1 rounded-xl px-2 py-1 text-[11px]", more ? "text-accent" : "text-muted")}>
+        <button type="button" onClick={() => setMore((m) => !m)} aria-expanded={more} className={cn("flex min-w-14 flex-col items-center gap-1 rounded-2xl px-2 py-1.5 text-[11px]", more ? "bg-accent/15 text-accent" : "text-muted")}>
           <Icon name="more" />
           المزيد
         </button>
       </nav>
       {more && (
-        <div className="fixed inset-0 z-10 bg-black/20 md:hidden" onClick={() => setMore(false)}>
-          <div className="absolute inset-x-3 bottom-20 grid grid-cols-3 gap-2 rounded-3xl border border-line bg-surface p-3 shadow-xl" onClick={(e) => e.stopPropagation()}>
+        <div className="fixed inset-0 z-10 bg-black/40 backdrop-blur-[2px] md:hidden" onClick={() => setMore(false)}>
+          <div className="glass absolute inset-x-3 bottom-24 grid grid-cols-3 gap-2 rounded-3xl border border-line p-3 shadow-[0_30px_70px_-20px_rgb(0_0_0/0.9)]" onClick={(e) => e.stopPropagation()}>
             <button type="button" onClick={() => { setMore(false); setPalette(true); }} className="flex flex-col items-center gap-1.5 rounded-2xl p-3 text-xs text-muted hover:bg-surface-2">
               <Icon name="search" />بحث
             </button>

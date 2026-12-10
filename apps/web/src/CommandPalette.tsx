@@ -51,8 +51,8 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/30 p-4 pt-[12vh] backdrop-blur-[2px]" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div role="dialog" aria-modal="true" aria-label="بحث" className="w-full max-w-xl overflow-hidden rounded-2xl border border-line bg-surface shadow-2xl">
+    <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/50 p-4 pt-[12vh] backdrop-blur-sm" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div role="dialog" aria-modal="true" aria-label="بحث" className="glass w-full max-w-xl overflow-hidden rounded-3xl border border-line shadow-[0_30px_80px_-20px_rgb(0_0_0/0.9)]">
         <div className="flex items-center gap-3 border-b border-line px-4">
           <Icon name="search" className="size-5 text-faint" />
           <input
