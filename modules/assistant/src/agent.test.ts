@@ -96,3 +96,30 @@ describe("helpers", () => {
     await expect(directAnthropic("", fetchImpl as never)({ model: "m", system: "", messages: [], tools: [] })).rejects.toMatchObject({ kind: "no-key" });
   });
 });
+
+describe("hosted sample turn", () => {
+  it("runs reads, proposes writes, sends instructions, and keeps roles alternating", async () => {
+    const { runSampleTurn } = await import("./agent");
+    const seen: { input: unknown; tools: string[] }[] = [];
+    const sample = vi.fn(async (input: unknown, opts?: { tools?: { name: string; execute(i: unknown): Promise<unknown> }[] }) => {
+      seen.push({ input, tools: opts!.tools!.map((t) => t.name) });
+      const read = await opts!.tools!.find((t) => t.name === "planning_list_tasks")!.execute({ view: "today" });
+      const write = await opts!.tools!.find((t) => t.name === "planning_create_task")!.execute({ title: "شراء هدية" });
+      await expect(opts!.tools!.find((t) => t.name === "planning_create_task")!.execute({ title: "" })).rejects.toThrow(/غير صالحة/);
+      return { text: `قرأت ${JSON.stringify(read)} و ${JSON.stringify(write)}` };
+    });
+    const propose = vi.fn(async () => "a9");
+    const r = await runSampleTurn(
+      [{ role: "assistant", content: "مرحباً" }, { role: "user", content: "سؤال بلا رد" }],
+      "خطط يومي",
+      { sample: sample as never, system: "SYSTEM", tools: [listTasks, createTask], propose },
+    );
+    expect(createTask.execute).not.toHaveBeenCalled();
+    expect(r.actionIds).toEqual(["a9"]);
+    expect(r.text).toContain("تقرير");
+    const msgs = seen[0]!.input as { role: string; content: string }[];
+    expect(msgs.map((m) => m.role)).toEqual(["user"]); // leading assistant dropped, consecutive users merged
+    expect(msgs[0]!.content.startsWith("SYSTEM")).toBe(true);
+    expect(msgs[0]!.content).toContain("سؤال بلا رد\n\nخطط يومي");
+  });
+});

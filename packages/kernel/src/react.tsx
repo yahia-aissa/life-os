@@ -1,22 +1,72 @@
-import { createContext, useContext, type AnchorHTMLAttributes, type MouseEvent, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useSyncExternalStore, type AnchorHTMLAttributes, type MouseEvent, type ReactNode } from "react";
 import type { Kernel } from "./kernel";
 import type { ModuleContext } from "./module";
 
 export { useLiveQuery } from "dexie-react-hooks";
 
-const KernelContext = createContext<Kernel | null>(null);
-const NavigateContext = createContext<(path: string) => void>((path) => {
-  window.location.assign(path);
-});
+/**
+ * Router-agnostic navigation. Modules never touch `window.location`: the app
+ * decides whether routes live in the address bar, the hash, or in memory
+ * (e.g. when hosted inside a sandboxed frame).
+ */
+export interface Navigation {
+  navigate(to: string): void;
+  /** current path + query, e.g. "/notes?id=…" */
+  href(): string;
+  /** replace the current entry (no new history item) */
+  replace(to: string): void;
+  subscribe(listener: () => void): () => void;
+}
 
-/** `navigate` lets modules move between pages without knowing the router. */
-export function KernelProvider({ kernel, navigate, children }: { kernel: Kernel; navigate?: (path: string) => void; children: ReactNode }) {
+const browserNavigation: Navigation = {
+  navigate: (to) => window.location.assign(to),
+  href: () => `${window.location.pathname}${window.location.search}`,
+  replace: (to) => window.history.replaceState(window.history.state, "", to),
+  subscribe: (listener) => {
+    window.addEventListener("popstate", listener);
+    return () => window.removeEventListener("popstate", listener);
+  },
+};
+
+const KernelContext = createContext<Kernel | null>(null);
+const NavigationContext = createContext<Navigation>(browserNavigation);
+
+export function KernelProvider({ kernel, navigation, children }: { kernel: Kernel; navigation?: Navigation; children: ReactNode }) {
   const inner = <KernelContext.Provider value={kernel}>{children}</KernelContext.Provider>;
-  return navigate ? <NavigateContext.Provider value={navigate}>{inner}</NavigateContext.Provider> : inner;
+  return navigation ? <NavigationContext.Provider value={navigation}>{inner}</NavigationContext.Provider> : inner;
+}
+
+export function useKernel(): Kernel {
+  const kernel = useContext(KernelContext);
+  if (!kernel) throw new Error("useKernel must be used inside <KernelProvider>");
+  return kernel;
+}
+
+/** A module's scoped context (its own tables, events, links). */
+export function useModuleContext(moduleId: string): ModuleContext {
+  return useKernel().context(moduleId);
 }
 
 export function useNavigateTo() {
-  return useContext(NavigateContext);
+  return useContext(NavigationContext).navigate;
+}
+
+const parse = (href: string) => new URL(href, "http://app.local");
+
+/** Reactive query parameter of the current route, e.g. `useQueryParam("id")` on /notes?id=… */
+export function useQueryParam(name: string): [string | null, (value: string | null) => void] {
+  const nav = useContext(NavigationContext);
+  const value = useSyncExternalStore(nav.subscribe, () => parse(nav.href()).searchParams.get(name));
+  const set = useCallback(
+    (next: string | null) => {
+      const url = parse(nav.href());
+      if (next === null) url.searchParams.delete(name);
+      else url.searchParams.set(name, next);
+      nav.replace(`${url.pathname}${url.search}`);
+    },
+    [nav, name],
+  );
+  return [value, set];
 }
 
 /** In-app link usable from any module. */
@@ -34,15 +84,4 @@ export function AppLink({ to, onClick, ...props }: AnchorHTMLAttributes<HTMLAnch
       {...props}
     />
   );
-}
-
-export function useKernel(): Kernel {
-  const kernel = useContext(KernelContext);
-  if (!kernel) throw new Error("useKernel must be used inside <KernelProvider>");
-  return kernel;
-}
-
-/** A module's scoped context (its own tables, events, links). */
-export function useModuleContext(moduleId: string): ModuleContext {
-  return useKernel().context(moduleId);
 }

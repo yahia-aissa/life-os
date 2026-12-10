@@ -1,6 +1,7 @@
 import { createKernel, type Kernel } from "@life-os/kernel";
-import { KernelProvider } from "@life-os/kernel/react";
+import { KernelProvider, type Navigation } from "@life-os/kernel/react";
 import {
+  createMemoryHistory,
   createRootRoute,
   createRoute,
   createRouter,
@@ -8,6 +9,7 @@ import {
 } from "@tanstack/react-router";
 import { StrictMode, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
+import { startCloudMirror } from "./cloudMirror";
 import { installedModules } from "./modules";
 import { Shell } from "./Shell";
 import "./styles.css";
@@ -29,7 +31,24 @@ function buildRouter(kernel: Kernel) {
     }),
   );
 
-  return createRouter({ routeTree: rootRoute.addChildren([todayRoute, settingsRoute, ...moduleRoutes]) });
+  return createRouter({
+    routeTree: rootRoute.addChildren([todayRoute, settingsRoute, ...moduleRoutes]),
+    // Hosted inside a sandboxed frame the address bar isn't ours: keep routes in memory.
+    history: HOSTED ? createMemoryHistory({ initialEntries: ["/"] }) : undefined,
+  });
+}
+
+/** Built with `pnpm build:hosted` for publishing as a claude.ai page. */
+export const HOSTED = import.meta.env.VITE_TARGET === "hosted";
+
+function navigationFor(router: ReturnType<typeof buildRouter>): Navigation {
+  const href = () => `${router.history.location.pathname}${router.history.location.search}`;
+  return {
+    navigate: (to) => router.history.push(to),
+    href,
+    replace: (to) => router.history.replace(to),
+    subscribe: (listener) => router.history.subscribe(listener),
+  };
 }
 
 async function boot() {
@@ -37,9 +56,10 @@ async function boot() {
   try {
     const kernel = await createKernel({ modules: installedModules });
     const router = buildRouter(kernel);
+    if (HOSTED) void startCloudMirror(kernel);
     root.render(
       <StrictMode>
-        <KernelProvider kernel={kernel} navigate={(to) => router.history.push(to)}>
+        <KernelProvider kernel={kernel} navigation={navigationFor(router)}>
           <RouterProvider router={router} />
         </KernelProvider>
       </StrictMode>,

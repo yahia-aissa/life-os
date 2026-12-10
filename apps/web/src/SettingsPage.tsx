@@ -2,6 +2,8 @@ import { exportBackup, importBackup, localDate, parseBackup, tableCounts, type B
 import { useKernel, useLiveQuery } from "@life-os/kernel/react";
 import { Badge, Button, Card, CardHeader, Icon, PageHeader } from "@life-os/ui";
 import { useRef, useState } from "react";
+import { useMirrorStatus } from "./cloudMirror";
+import { saveFile } from "./platform";
 
 const LAST_BACKUP_KEY = "life-os:last-backup";
 
@@ -24,6 +26,7 @@ export function SettingsPage() {
   const [lastBackup, setLastBackup] = useState(readLastBackup);
   const [pending, setPending] = useState<{ backup: Backup; fileName: string } | null>(null);
   const [message, setMessage] = useState<{ tone: "accent" | "danger"; text: string } | null>(null);
+  const [mirror] = useMirrorStatus();
   const counts = useLiveQuery(() => tableCounts(kernel.db), [kernel]);
 
   const totals = kernel.modules.map((m) => {
@@ -36,13 +39,11 @@ export function SettingsPage() {
 
   const doExport = async () => {
     const backup = await exportBackup(kernel.db);
-    const blob = new Blob([JSON.stringify(backup, null, 2)], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `life-os-backup-${localDate()}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
+    const ok = await saveFile(`life-os-backup-${localDate()}.json`, JSON.stringify(backup, null, 2));
+    if (!ok) {
+      setMessage({ tone: "danger", text: "لم يكتمل التنزيل. أعد المحاولة ووافق على حفظ الملف." });
+      return;
+    }
     try {
       localStorage.setItem(LAST_BACKUP_KEY, backup.exportedAt);
     } catch {
@@ -98,7 +99,9 @@ export function SettingsPage() {
           }
         />
         <p className="mb-4 text-sm leading-relaxed text-muted">
-          حتى تُضاف المزامنة بين الأجهزة، بياناتك موجودة في هذا المتصفح فقط. نزّل نسخة احتياطية أسبوعياً على الأقل.
+          {mirror === "off"
+            ? "بياناتك موجودة في هذا المتصفح فقط. نزّل نسخة احتياطية أسبوعياً على الأقل."
+            : "بياناتك محفوظة في هذا المتصفح وتُنسخ تلقائياً إلى مساحة خاصة في حسابك على Claude، فتظهر على أي جهاز تفتح منه التطبيق. النسخة الاحتياطية اليدوية تبقى مفيدة كاحتياط إضافي."}
         </p>
         <div className="flex flex-wrap gap-2">
           <Button onClick={doExport}>

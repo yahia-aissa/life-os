@@ -84,3 +84,32 @@ export function costOf(model: string, u: ModelUsage): number {
   const write = (u.cache_creation_input_tokens ?? 0) * p.input * 1.25; // 5-minute cache writes
   return (u.input_tokens * p.input + u.output_tokens * p.output + (u.cache_read_input_tokens ?? 0) * p.cacheRead + write) / 1_000_000;
 }
+
+/* ---------------------------------------------------------------------------
+ * Hosted provider: when the app runs as a claude.ai page, the platform's
+ * `sample` capability asks Claude on the viewer's own account — no API key.
+ * The platform runs the tool loop; our tools' execute() enforce the same
+ * propose-don't-act rule.
+ * ------------------------------------------------------------------------- */
+export interface SampleTool {
+  name: string;
+  description: string;
+  inputSchema?: unknown;
+  execute(input: unknown): Promise<unknown>;
+}
+
+export type SampleFn = (
+  input: string | { role: "user" | "assistant"; content: string }[],
+  opts?: { tools?: SampleTool[]; modelTier?: "quick" | "default" | "complex"; cache?: boolean },
+) => Promise<{ text: string; truncated?: boolean }>;
+
+let samplePromise: Promise<SampleFn | null> | null = null;
+
+/** Resolves the platform's sample function, or null outside a hosted page. */
+export function hostedSample(): Promise<SampleFn | null> {
+  if (!samplePromise) {
+    const host = (globalThis as unknown as { claude?: { use(n: string): Promise<unknown> } }).claude;
+    samplePromise = host?.use ? host.use("sample").then((s) => (s as SampleFn) ?? null, () => null) : Promise.resolve(null);
+  }
+  return samplePromise;
+}

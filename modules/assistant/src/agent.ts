@@ -1,6 +1,6 @@
 import { formatArabicDate, type AiTool } from "@life-os/kernel";
 import { zodToJsonSchema } from "zod-to-json-schema";
-import type { CallModel, ModelUsage } from "./provider";
+import type { CallModel, ModelUsage, SampleFn } from "./provider";
 import type { ApiMessage, ContentBlock } from "./types";
 
 /** Tools that belong to the assistant itself and must not be offered to the model. */
@@ -123,4 +123,47 @@ export async function runAgentTurn(history: ApiMessage[], userText: string, deps
 /** Last `turns` complete turns of API history (never splits tool_use/tool_result pairs). */
 export function trimHistory(turns: ApiMessage[][], maxTurns = 8): ApiMessage[] {
   return turns.slice(-maxTurns).flat();
+}
+
+/**
+ * One user turn through the hosted `sample` capability. The platform runs the
+ * tool loop; read tools execute, write tools become proposals.
+ */
+export async function runSampleTurn(
+  history: { role: "user" | "assistant"; content: string }[],
+  userText: string,
+  deps: { sample: SampleFn; system: string; tools: AiTool[]; propose: AgentDeps["propose"] },
+): Promise<TurnResult> {
+  const actionIds: string[] = [];
+  const schemas = new Map(toolSchemas(deps.tools).map((s) => [s.name, s]));
+  const tools = deps.tools
+    .filter((t) => schemas.has(t.name))
+    .map((t) => ({
+      name: t.name,
+      description: schemas.get(t.name)!.description,
+      inputSchema: schemas.get(t.name)!.input_schema,
+      async execute(input: unknown) {
+        const parsed = t.input.safeParse(input);
+        if (!parsed.success) throw new Error(`مدخلات غير صالحة: ${parsed.error.message.slice(0, 300)}`);
+        if (t.mutates) {
+          const id = await deps.propose(t, parsed.data, summarizeAction(t, parsed.data));
+          actionIds.push(id);
+          return { status: "proposed", actionId: id, note: "عُرض على المستخدم للموافقة؛ لم يُنفَّذ بعد." };
+        }
+        const out = JSON.stringify(await t.execute(parsed.data)) ?? "null";
+        return out.length > MAX_RESULT ? `${out.slice(0, MAX_RESULT)}…(مقتطع)` : JSON.parse(out);
+      },
+    }));
+  // sample is memoryless: instructions travel with the first message
+  // roles must alternate (a failed turn can leave two user messages in a row)
+  const messages: { role: "user" | "assistant"; content: string }[] = [];
+  for (const m of [...history, { role: "user" as const, content: userText }]) {
+    const last = messages.at(-1);
+    if (last && last.role === m.role) last.content += `\n\n${m.content}`;
+    else if (messages.length || m.role === "user") messages.push({ ...m });
+  }
+  messages[0] = { ...messages[0]!, content: `${deps.system}\n\n---\n\n${messages[0]!.content}` };
+  const res = await deps.sample(messages, { tools, modelTier: "default", cache: false });
+  const text = res.text.trim();
+  return { api: [{ role: "user", content: userText }, { role: "assistant", content: text }], text, actionIds };
 }

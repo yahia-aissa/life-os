@@ -1,11 +1,14 @@
 import { localDate, type AiTool, type ModuleContext } from "@life-os/kernel";
-import { buildSystemPrompt, runAgentTurn, trimHistory } from "./agent";
-import { AiError, costOf, directAnthropic, type CallModel, type ModelUsage } from "./provider";
+import { buildSystemPrompt, runAgentTurn, runSampleTurn, trimHistory } from "./agent";
+import { AiError, costOf, directAnthropic, hostedSample, type CallModel, type ModelUsage, type SampleFn } from "./provider";
 import type { AiAction, AssistantSettings, ChatMessage, Conversation, MemoryItem, UsageRecord } from "./types";
 
 export const DEFAULT_SETTINGS: AssistantSettings = { id: "settings", apiKey: "", chatModel: "claude-sonnet-5-5", quickModel: "claude-haiku-5-5", monthlyCap: 10 };
 
-export function createAssistantService(ctx: ModuleContext, opts: { callModel?: (s: AssistantSettings) => CallModel } = {}) {
+export function createAssistantService(
+  ctx: ModuleContext,
+  opts: { callModel?: (s: AssistantSettings) => CallModel; sample?: () => Promise<SampleFn | null> } = {},
+) {
   const conversations = ctx.repository<Conversation>("conversations", "conversation");
   const messages = ctx.repository<ChatMessage>("messages", "chat-message");
   const actions = ctx.repository<AiAction>("actions", "ai-action");
@@ -26,6 +29,9 @@ export function createAssistantService(ctx: ModuleContext, opts: { callModel?: (
     });
   };
 
+  /** Hosted pages use the viewer's Claude account unless an API key is set. */
+  const sampleFor = async (s: AssistantSettings) => (s.apiKey || opts.callModel ? null : await (opts.sample ?? hostedSample)());
+
   const guard = async (s: AssistantSettings) => {
     if (!s.apiKey && !opts.callModel) throw new AiError("أضف مفتاح Claude API من إعدادات المساعد.", "no-key");
     if ((await monthCost()) >= s.monthlyCap) throw new AiError(`بلغت سقف الإنفاق الشهري (${s.monthlyCap}$). يمكنك رفعه من الإعدادات.`, "cap");
@@ -40,7 +46,8 @@ export function createAssistantService(ctx: ModuleContext, opts: { callModel?: (
     /** One user turn. `tools` = kernel.aiTools(), `moduleNames` for the prompt. */
     async send(conversationId: string | null, text: string, tools: AiTool[], moduleNames: string[]) {
       const settings = await getSettings();
-      await guard(settings);
+      const sample = await sampleFor(settings);
+      if (!sample) await guard(settings);
       const conv = conversationId ? await conversations.get(conversationId) : null;
       const conversation = conv ?? (await conversations.create({ title: text.trim().slice(0, 48) }));
 
@@ -58,14 +65,12 @@ export function createAssistantService(ctx: ModuleContext, opts: { callModel?: (
       const mem = (await memory.list()).map((m) => m.text);
       const history = trimHistory(previous.filter((m) => m.role === "assistant").map((m) => m.api));
 
-      const turn = await runAgentTurn(history, preface + text, {
-        callModel: modelFor(settings),
-        model: settings.chatModel,
-        system: buildSystemPrompt({ now: new Date(), memory: mem, modules: moduleNames }),
-        tools,
-        onUsage: recordUsage("chat"),
-        propose: async (tool, input, summary) => (await actions.create({ conversationId: conversation.id, tool: tool.name, input, summary, status: "pending" })).id,
-      });
+      const system = buildSystemPrompt({ now: new Date(), memory: mem, modules: moduleNames });
+      const propose = async (tool: AiTool, input: unknown, summary: string) =>
+        (await actions.create({ conversationId: conversation.id, tool: tool.name, input, summary, status: "pending" })).id;
+      const turn = sample
+        ? await runSampleTurn(previous.slice(-16).map((m) => ({ role: m.role, content: m.text })), preface + text, { sample, system, tools, propose })
+        : await runAgentTurn(history, preface + text, { callModel: modelFor(settings), model: settings.chatModel, system, tools, onUsage: recordUsage("chat"), propose });
 
       const reply = await messages.create({ conversationId: conversation.id, role: "assistant", text: turn.text || "…", api: turn.api, actionIds: turn.actionIds });
       await conversations.update(conversation.id, { title: conversation.title });
@@ -91,16 +96,22 @@ export function createAssistantService(ctx: ModuleContext, opts: { callModel?: (
     forget: (id: string) => memory.remove(id),
 
     /** Short AI reading of a completed review (used by the reviews module). */
+    /** Whether the assistant runs on the viewer's Claude account (hosted page). */
+    usesHostedClaude: async () => !!(await sampleFor(await getSettings())),
+
     async reviewInsight(reviewId: string) {
       const settings = await getSettings();
-      await guard(settings);
+      const sample = await sampleFor(settings);
+      if (!sample) await guard(settings);
       const reviews = await ctx.runTool<Array<{ id: string }>>("reviews_recent", { limit: 12 });
       const review = reviews.find((r) => r.id === reviewId);
       if (!review) throw new Error("review not found");
       const previous = reviews.filter((r) => r.id !== reviewId).slice(0, 2);
+      const coach = "أنت مدرب شخصي حكيم. اقرأ مراجعة المستخدم وأرقامها واكتب بالعربية 3 إلى 5 جمل: ما الذي يسير جيداً، النمط الذي يحتاج انتباهاً، واقتراح عملي واحد أو اثنان للفترة القادمة. لا تكرر الأرقام كلها، ولا تستخدم عناوين.";
+      if (sample) return (await sample(`${coach}\n\n${JSON.stringify({ review, previous })}`, { modelTier: "default", cache: false })).text.trim();
       const res = await modelFor(settings)({
         model: settings.chatModel,
-        system: "أنت مدرب شخصي حكيم. اقرأ مراجعة المستخدم وأرقامها واكتب بالعربية 3 إلى 5 جمل: ما الذي يسير جيداً، النمط الذي يحتاج انتباهاً، واقتراح عملي واحد أو اثنان للفترة القادمة. لا تكرر الأرقام كلها، ولا تستخدم عناوين.",
+        system: coach,
         messages: [{ role: "user", content: JSON.stringify({ review, previous }) }],
         tools: [],
         maxTokens: 600,

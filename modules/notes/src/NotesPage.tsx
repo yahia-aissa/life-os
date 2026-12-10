@@ -1,5 +1,5 @@
 import { formatDay, localDate, matchesSearch, type EntityInfo } from "@life-os/kernel";
-import { AppLink, useKernel, useLiveQuery, useModuleContext } from "@life-os/kernel/react";
+import { AppLink, useKernel, useLiveQuery, useModuleContext, useQueryParam } from "@life-os/kernel/react";
 import { Badge, Button, Card, cn, EmptyState, EntityPicker, Icon, Input, Tabs } from "@life-os/ui";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { NoteEditor } from "./Editor";
@@ -23,25 +23,11 @@ function relativeDay(iso: string) {
 
 export function NotesPage() {
   const { service, notes } = useNotes();
-  const [selectedId, setSelectedId] = useState<string | null>(() => new URLSearchParams(window.location.search).get("id"));
+  // the selected note lives in the route (/notes?id=…) so notes are linkable from any module
+  const [selectedId, setSelectedId] = useQueryParam("id");
   const [view, setView] = useState<View>("all");
   const [query, setQuery] = useState("");
   const [tag, setTag] = useState<string | null>(null);
-
-  // keep the URL in sync so notes are linkable
-  useEffect(() => {
-    const url = new URL(window.location.href);
-    if (selectedId) url.searchParams.set("id", selectedId);
-    else url.searchParams.delete("id");
-    window.history.replaceState(window.history.state, "", url);
-  }, [selectedId]);
-
-  // react to in-app navigation to /notes?id=…
-  useEffect(() => {
-    const onPop = () => setSelectedId(new URLSearchParams(window.location.search).get("id"));
-    window.addEventListener("popstate", onPop);
-    return () => window.removeEventListener("popstate", onPop);
-  }, []);
 
   if (!notes) return null;
   const sorted = [...notes].sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.updatedAt.localeCompare(a.updatedAt));

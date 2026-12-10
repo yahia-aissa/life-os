@@ -71,3 +71,18 @@ describe("assistant service", () => {
     kernel.close();
   });
 });
+
+describe("hosted assistant (no API key)", () => {
+  it("uses the platform sample when no key is set, without spending caps", async () => {
+    const kernel = await createKernel({ modules: [fakeTasks, assistantModule], dbName: `ai-${Math.random()}` });
+    const sample = vi.fn(async () => ({ text: "أهلاً من حسابك" }));
+    const service = createAssistantService(kernel.context("assistant"), { sample: async () => sample as never });
+    await service.saveSettings({ monthlyCap: 0 }); // cap applies to API keys only
+    const { messageId } = await service.send(null, "مرحبا", kernel.aiTools(), []);
+    expect((await service.messages.get(messageId))?.text).toBe("أهلاً من حسابك");
+    expect(await service.usesHostedClaude()).toBe(true);
+    await service.saveSettings({ apiKey: "sk-x" });
+    expect(await service.usesHostedClaude()).toBe(false);
+    kernel.close();
+  });
+});

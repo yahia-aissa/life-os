@@ -2,6 +2,7 @@ import { useKernel } from "@life-os/kernel/react";
 import { cn, Icon } from "@life-os/ui";
 import { Link, Outlet } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
+import { useMirrorStatus } from "./cloudMirror";
 import { CommandPalette } from "./CommandPalette";
 
 function useNavItems() {
@@ -74,7 +75,7 @@ export function Shell() {
           <Icon name="settings" />
           الإعدادات
         </Link>
-        <p className="mt-2 px-3 text-[11px] leading-relaxed text-faint">بياناتك على هذا الجهاز وتعمل دون اتصال.</p>
+        <StorageStatus />
       </aside>
 
       <main className="min-w-0 flex-1 px-4 pb-28 pt-6 md:px-8 md:pb-10 md:pt-8">
@@ -122,4 +123,16 @@ export function Shell() {
       <CommandPalette open={palette} onClose={() => setPalette(false)} />
     </div>
   );
+}
+
+function StorageStatus() {
+  const [status] = useMirrorStatus();
+  const text = {
+    off: "بياناتك على هذا الجهاز وتعمل دون اتصال.",
+    connecting: "يتصل بحسابك…",
+    synced: "محفوظ على الجهاز وفي حسابك ✓",
+    saving: "يحفظ في حسابك…",
+    error: "محفوظ على الجهاز فقط — تعذّر الحفظ في الحساب",
+  }[status];
+  return <p className={cn("mt-2 px-3 text-[11px] leading-relaxed", status === "error" ? "text-warn" : "text-faint")} role="status">{text}</p>;
 }

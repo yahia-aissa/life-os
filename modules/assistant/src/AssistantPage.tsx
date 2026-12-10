@@ -1,4 +1,4 @@
-import { useKernel, useLiveQuery, useModuleContext, useNavigateTo } from "@life-os/kernel/react";
+import { useKernel, useLiveQuery, useModuleContext, useNavigateTo, useQueryParam } from "@life-os/kernel/react";
 import { Badge, Button, Card, cn, Field, Icon, Input, Select } from "@life-os/ui";
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { AiError } from "./provider";
@@ -48,6 +48,8 @@ export function AssistantPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<{ message: string; kind?: string } | null>(null);
   const [showSettings, setShowSettings] = useState(false);
+  /** null while checking; true when running on the viewer's Claude account (hosted page) */
+  const [hosted, setHosted] = useState<boolean | null>(null);
   const bottom = useRef<HTMLDivElement>(null);
 
   const data = useLiveQuery(async () => {
@@ -77,23 +79,29 @@ export function AssistantPage() {
   };
 
   // ?q=… from the Today widget starts a conversation
+  const [q, setQ] = useQueryParam("q");
   const started = useRef(false);
   useEffect(() => {
-    const q = new URLSearchParams(window.location.search).get("q");
     if (q && data && !started.current) {
       started.current = true;
-      window.history.replaceState(window.history.state, "", window.location.pathname);
+      setQ(null);
       void send(q);
     }
-  }, [data]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [q, data]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     // note: scrollIntoView returns a Promise in modern browsers — never return it from an effect
     void bottom.current?.scrollIntoView({ behavior: "smooth", block: "end" });
   }, [data?.msgs.length, busy]);
 
+  useEffect(() => {
+    let alive = true;
+    void service.usesHostedClaude().then((h) => alive && setHosted(h));
+    return () => { alive = false; };
+  }, [service, data?.settings.apiKey]);
+
   if (!data) return null;
-  const noKey = !data.settings.apiKey;
+  const noKey = !data.settings.apiKey && hosted === false;
 
   return (
     <div className="mx-auto grid max-w-6xl gap-4 lg:grid-cols-[1fr_280px]">
@@ -156,6 +164,12 @@ export function AssistantPage() {
 
       <div className="space-y-4">
         {(noKey || showSettings) && <SettingsCard onDone={() => setShowSettings(false)} />}
+        {hosted && !showSettings && (
+          <Card className="bg-accent/5">
+            <p className="text-sm font-semibold text-accent">يعمل عبر حسابك في Claude</p>
+            <p className="mt-1 text-xs leading-relaxed text-muted">لا حاجة لمفتاح API ولا تكلفة إضافية. عند أول طلب سيُطلب منك السماح للتطبيق بسؤال Claude.</p>
+          </Card>
+        )}
         <MemoryCard />
         <Card>
           <p className="mb-3 text-sm font-semibold">المحادثات</p>
@@ -169,14 +183,14 @@ export function AssistantPage() {
             </ul>
           )}
         </Card>
-        <Card>
+        {!hosted && <Card>
           <div className="flex items-center justify-between">
             <p className="text-sm font-semibold">الاستهلاك هذا الشهر</p>
             {!noKey && !showSettings && <Button variant="ghost" size="sm" onClick={() => setShowSettings(true)}><Icon name="settings" className="size-3.5" /></Button>}
           </div>
           <p className="mt-1 text-2xl font-bold">{data.cost.toFixed(2)}$</p>
           <p className="text-xs text-muted">من سقف {data.settings.monthlyCap}$ · {MODELS.find((m) => m.id === data.settings.chatModel)?.label.split(" —")[0]}</p>
-        </Card>
+        </Card>}
       </div>
     </div>
   );
