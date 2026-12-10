@@ -10,6 +10,7 @@ import {
 import { StrictMode, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { startCloudMirror } from "./cloudMirror";
+import { setupDesktopWindow } from "./desktop";
 import { installedModules } from "./modules";
 import { Shell } from "./Shell";
 import "./styles.css";
@@ -56,7 +57,10 @@ async function boot() {
   try {
     const kernel = await createKernel({ modules: installedModules });
     const router = buildRouter(kernel);
-    if (HOSTED) void startCloudMirror(kernel);
+    if (HOSTED) {
+      void startCloudMirror(kernel);
+      void setupDesktopWindow();
+    }
     root.render(
       <StrictMode>
         <KernelProvider kernel={kernel} navigation={navigationFor(router)}>

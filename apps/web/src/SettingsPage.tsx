@@ -4,6 +4,7 @@ import { Badge, Button, Card, CardHeader, Icon, PageHeader } from "@life-os/ui";
 import { useRef, useState } from "react";
 import { useMirrorStatus } from "./cloudMirror";
 import { saveFile } from "./platform";
+import { useDesktopInstall } from "./desktop";
 
 const LAST_BACKUP_KEY = "life-os:last-backup";
 
@@ -145,6 +146,8 @@ export function SettingsPage() {
         )}
       </Card>
 
+      <DesktopCard />
+
       <Card>
         <CardHeader title="الوحدات المثبتة" icon="settings" />
         <ul className="divide-y divide-line/60">
@@ -157,5 +160,39 @@ export function SettingsPage() {
         </ul>
       </Card>
     </div>
+  );
+}
+
+/** Desktop app: install / open, only where the Claude desktop app offers it. */
+function DesktopCard() {
+  const { state, install, open, canOpen } = useDesktopInstall();
+  if (state === null) return null;
+  return (
+    <Card>
+      <CardHeader
+        title="تطبيق سطح المكتب"
+        icon="arrow-out"
+        action={state === "inside" || state === "installed" ? <Badge tone="accent">مثبّت</Badge> : undefined}
+      />
+      {state === "available" && (
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+          <p className="text-sm text-muted">ثبّت «نظام حياتي» كتطبيق مستقل بنافذته وأيقونته، ليفتح من قائمة البرامج أو شريط المهام.</p>
+          <Button onClick={install}>
+            <Icon name="download" />
+            ثبّت كتطبيق
+          </Button>
+        </div>
+      )}
+      {state === "installed" && (
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+          <p className="text-sm text-muted">التطبيق مثبّت على هذا الجهاز، وبياناتك نفسها تظهر فيه.</p>
+          {canOpen && <Button variant="subtle" onClick={open}>فتح التطبيق</Button>}
+        </div>
+      )}
+      {state === "inside" && <p className="mt-3 text-sm text-muted">أنت الآن داخل تطبيق سطح المكتب.</p>}
+      {state === "unavailable" && (
+        <p className="mt-3 text-sm text-muted">التثبيت كتطبيق متاح من تطبيق Claude لسطح المكتب: افتح هذه الصفحة هناك ثم اضغط «ثبّت كتطبيق».</p>
+      )}
+    </Card>
   );
 }

@@ -4,6 +4,7 @@ import { Link, Outlet } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { useMirrorStatus } from "./cloudMirror";
 import { CommandPalette } from "./CommandPalette";
+import { useDesktopInstall } from "./desktop";
 
 function useNavItems() {
   const kernel = useKernel();
@@ -67,9 +68,10 @@ export function Shell() {
             </Link>
           ))}
         </nav>
+        <DesktopInstall />
         <Link
           to="/settings"
-          className="mt-auto flex items-center gap-3 rounded-xl px-3 py-2 text-sm text-muted transition-colors hover:bg-surface-2 hover:text-ink"
+          className="flex items-center gap-3 rounded-xl px-3 py-2 text-sm text-muted transition-colors hover:bg-surface-2 hover:text-ink"
           activeProps={{ className: "!bg-accent/10 !text-accent font-semibold" }}
         >
           <Icon name="settings" />
@@ -135,4 +137,26 @@ function StorageStatus() {
     error: "محفوظ على الجهاز فقط — تعذّر الحفظ في الحساب",
   }[status];
   return <p className={cn("mt-2 px-3 text-[11px] leading-relaxed", status === "error" ? "text-warn" : "text-faint")} role="status">{text}</p>;
+}
+
+/** "Install as desktop app" — shown only where the Claude desktop app offers it. */
+function DesktopInstall() {
+  const { state, install, open, canOpen } = useDesktopInstall();
+  if (state === "available") {
+    return (
+      <button type="button" onClick={install} className="mt-auto mb-2 flex items-center gap-3 rounded-xl border border-accent/30 bg-accent/5 px-3 py-2.5 text-start text-sm text-accent transition-colors hover:bg-accent/10">
+        <Icon name="download" />
+        <span><b className="block text-[13px]">ثبّت كتطبيق</b><span className="text-[11px] opacity-80">نافذة وأيقونة خاصة على سطح المكتب</span></span>
+      </button>
+    );
+  }
+  if (state === "installed" && canOpen) {
+    return (
+      <button type="button" onClick={open} className="mt-auto mb-2 flex items-center gap-3 rounded-xl px-3 py-2 text-start text-sm text-accent hover:bg-accent/10">
+        <Icon name="arrow-out" />
+        فتح تطبيق سطح المكتب
+      </button>
+    );
+  }
+  return <span className="mt-auto" />;
 }
