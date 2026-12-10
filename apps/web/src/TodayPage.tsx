@@ -38,10 +38,17 @@ function usePulse(): Pulse | undefined {
   }, [kernel, today]);
 }
 
-function Tile({ to, tone, icon, label, value, note, progress }: { to: string; tone: Tone; icon: string; label: string; value: React.ReactNode; note: string; progress?: number | null }) {
+function Tile({ to, tone, icon, label, value, note, progress, loading }: { to: string; tone: Tone; icon: string; label: string; value: React.ReactNode; note: string; progress?: number | null; loading: boolean }) {
   return (
     <AppLink to={to} className="block rounded-3xl transition-transform focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent active:scale-[0.99]">
-      <Stat tone={tone} icon={icon} label={label} value={value} delta={note} className="h-full">
+      <Stat
+        tone={tone}
+        icon={icon}
+        label={label}
+        value={loading ? <span aria-label="يحمّل" className="inline-block h-7 w-16 animate-pulse rounded-lg bg-white/25" /> : value}
+        delta={loading ? "\u00a0" : note}
+        className="h-full"
+      >
         {progress != null && <Progress value={progress} tone="tile" />}
       </Stat>
     </AppLink>
@@ -99,24 +106,28 @@ export function TodayPage() {
 
       <section aria-label="ملخص اليوم" className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Tile
+          loading={!p}
           to="/tasks" tone="amber" icon="tasks" label="مهام اليوم"
           value={p && p.tasksTotal > 0 ? <bdi dir="ltr">{p.tasksDone}/{p.tasksTotal}</bdi> : "—"}
           note={!p || p.tasksTotal === 0 ? "لا مهام مجدولة لليوم" : p.tasksDone === p.tasksTotal ? "أنجزتها كلها" : `بقي ${p.tasksTotal - p.tasksDone}`}
           progress={p && p.tasksTotal > 0 ? (p.tasksDone / p.tasksTotal) * 100 : null}
         />
         <Tile
+          loading={!p}
           to="/habits" tone="violet" icon="habits" label="العادات"
           value={p?.habits != null ? <bdi dir="ltr">{p.habits}%</bdi> : "—"}
           note={p?.habits != null ? "التزامك بعادات اليوم" : "لا عادات مستحقة اليوم"}
           progress={p?.habits}
         />
         <Tile
+          loading={!p}
           to="/goals" tone="sky" icon="goals" label="الأهداف"
           value={p?.goals != null ? <bdi dir="ltr">{p.goals}%</bdi> : "—"}
           note={p?.goals != null ? "متوسط تقدم أهدافك النشطة" : "حدّد هدفك الأول"}
           progress={p?.goals}
         />
         <Tile
+          loading={!p}
           to="/journal" tone="rose" icon="heart" label="المزاج"
           value={p?.mood != null ? <bdi dir="ltr">{p.mood.toFixed(1).replace(/\.0$/, "")}<span className="text-lg opacity-75"> / 5</span></bdi> : "—"}
           note={p?.mood != null ? "كما سجّلته في يومياتك" : "سجّل مزاجك في اليوميات"}
