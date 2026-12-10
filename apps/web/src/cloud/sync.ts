@@ -2,7 +2,7 @@ import type { Kernel } from "@life-os/kernel";
 import type { RealtimeChannel, SupabaseClient } from "@supabase/supabase-js";
 import { useSyncExternalStore } from "react";
 import { supabase, watchAccount, type Account } from "./client";
-import { planApply, toCloud, type CloudRow } from "./merge";
+import { isBackdated, planApply, stamp, toCloud, type CloudRow } from "./merge";
 
 /**
  * Two-way sync between this device's database (IndexedDB, always the one the
@@ -52,6 +52,30 @@ export function registerSyncedSetting(s: SyncedSetting) {
   s.subscribe(() => engine?.schedulePush());
 }
 
+/* ---------------- full upload ---------------- */
+// Set when rows arrive with old stamps (a restored backup), and once per
+// device for data written before this rule existed. Kept in localStorage so
+// it survives closing the window or signing in later; cleared only after a
+// full upload succeeds.
+const FULL_KEY = "lifeos.sync.full";
+const FULL_ONCE_KEY = "lifeos.sync.fullOnce.v1";
+let lastFullMark = 0;
+function requestFullUpload() {
+  const now = Date.now();
+  if (now - lastFullMark < 1_000) return; // a restore writes thousands of rows
+  lastFullMark = now;
+  try { localStorage.setItem(FULL_KEY, String(now)); } catch { /* memory only */ }
+}
+function fullUploadMark(): string | null {
+  try { return localStorage.getItem(FULL_KEY); } catch { return null; }
+}
+try {
+  if (!localStorage.getItem(FULL_ONCE_KEY)) {
+    localStorage.setItem(FULL_ONCE_KEY, "1");
+    localStorage.setItem(FULL_KEY, String(Date.now()));
+  }
+} catch { /* memory only */ }
+
 /* ---------------- engine ---------------- */
 interface Engine { schedulePush(): void; syncNow(): Promise<void>; stop(): void }
 let engine: Engine | null = null;
@@ -69,9 +93,16 @@ export function startSync(kernel: Kernel) {
 
   // local changes → push soon (ignored while we apply the server's rows)
   for (const [name, table] of tables) {
-    const touched = () => { if (!applying) engine?.schedulePush(); };
-    table.hook("creating", touched);
-    table.hook("updating", touched);
+    table.hook("creating", (_key: unknown, obj: unknown) => {
+      if (applying) return;
+      if (isBackdated(obj as Record<string, unknown>)) requestFullUpload();
+      engine?.schedulePush();
+    });
+    table.hook("updating", (mods: unknown, _key: unknown, obj: unknown) => {
+      if (applying) return;
+      if (isBackdated({ ...(obj as Record<string, unknown>), ...(mods as Record<string, unknown>) })) requestFullUpload();
+      engine?.schedulePush();
+    });
     table.hook("deleting", (id: unknown, obj: unknown) => {
       if (applying || !obj) return;
       const row = obj as Record<string, unknown>;
@@ -101,7 +132,8 @@ export function startSync(kernel: Kernel) {
     let pullTimer: ReturnType<typeof setTimeout> | undefined;
 
     const pull = async (sb: SupabaseClient) => {
-      const from = state.cursor ? new Date(Date.parse(state.cursor) - 60_000).toISOString() : "1970-01-01T00:00:00Z";
+      // a full upload also re-reads everything, so both sides end up with the newest of each row
+      const from = state.cursor && !fullUploadMark() ? new Date(Date.parse(state.cursor) - 60_000).toISOString() : "1970-01-01T00:00:00Z";
       let cursor = from;
       let newest = state.cursor;
       for (;;) {
@@ -155,12 +187,14 @@ export function startSync(kernel: Kernel) {
 
     const push = async (sb: SupabaseClient) => {
       const started = Date.now();
-      const since = new Date(Math.max(0, state.pushedAt - 5_000)).toISOString();
+      const full = fullUploadMark();
+      // "" sorts before every stamp: a full upload sends every row
+      const since = full ? "" : new Date(Math.max(0, state.pushedAt - 5_000)).toISOString();
       const out: CloudRowInput[] = [...tombstones.values()];
       const sentTombs = [...tombstones.keys()];
       for (const [name, table] of tables) {
         const rows = await table.filter((r: Record<string, unknown>) => {
-          const s = (r.updatedAt ?? r.createdAt ?? r.at) as string | undefined;
+          const s = stamp(r);
           return !s || s > since;
         }).toArray();
         for (const r of rows) out.push(toCloud(name, r));
@@ -176,10 +210,15 @@ export function startSync(kernel: Kernel) {
       sentTombs.forEach((k) => tombstones.delete(k));
       state.pushedAt = started;
       save();
+      // clear only if no newer restore asked again while we were uploading
+      if (full && fullUploadMark() === full) {
+        try { localStorage.removeItem(FULL_KEY); } catch { /* memory only */ }
+      }
     };
 
-    const cycle = (what: "both" | "push" | "pull") => {
+    const cycle = (asked: "both" | "push" | "pull") => {
       if (busy) { pending = true; return busy; }
+      const what = fullUploadMark() ? "both" : asked;
       busy = (async () => {
         try {
           if (!navigator.onLine) return setStatus("offline");

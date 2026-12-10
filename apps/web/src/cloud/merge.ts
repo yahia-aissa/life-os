@@ -47,6 +47,16 @@ export function planApply(remote: CloudRow[], local: (Record<string, unknown> | 
   return { put, remove };
 }
 
+/**
+ * A row written now but stamped well in the past: a restored backup, not an
+ * edit. The usual "changed since the last push" watermark would skip it, so
+ * such writes call for one full upload.
+ */
+export function isBackdated(row: Record<string, unknown> | undefined | null, now = Date.now(), slackMs = 10 * 60_000) {
+  const s = stamp(row);
+  return s !== "" && time(s) > 0 && time(s) < now - slackMs;
+}
+
 /** A local row as a server row (what push sends). */
 export function toCloud(tbl: string, row: Record<string, unknown>, deleted = false) {
   const s = stamp(row) || new Date(0).toISOString();

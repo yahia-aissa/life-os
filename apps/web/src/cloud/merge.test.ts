@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { planApply, stamp, toCloud, type CloudRow } from "./merge";
+import { isBackdated, planApply, stamp, toCloud, type CloudRow } from "./merge";
 
 const row = (id: string, updatedAt: string, extra: Record<string, unknown> = {}) => ({ id, title: id, updatedAt, deletedAt: null, ...extra });
 const cloud = (data: Record<string, unknown>, deleted = false): CloudRow => ({
@@ -30,5 +30,14 @@ describe("cloud merge", () => {
     expect(stamp({ at: "a" })).toBe("a");
     expect(toCloud("t", row("x", "2026-12-10T00:00:00.000Z", { deletedAt: "2026-12-10T00:00:00.000Z" })).deleted).toBe(true);
     expect(toCloud("t", { id: 7 }).updated_at).toBe("1970-01-01T00:00:00.000Z");
+  });
+
+  it("treats rows stamped well before now as a restore, not an edit", () => {
+    const now = Date.parse("2026-12-10T16:40:00Z");
+    expect(isBackdated({ updatedAt: "2026-11-02T08:00:00Z" }, now)).toBe(true); // from a backup
+    expect(isBackdated({ updatedAt: "2026-12-10T16:39:58Z" }, now)).toBe(false); // just edited
+    expect(isBackdated({ createdAt: "2026-10-01T00:00:00Z" }, now)).toBe(true); // a link
+    expect(isBackdated({ title: "no stamp" }, now)).toBe(false);
+    expect(isBackdated({ updatedAt: "not a date" }, now)).toBe(false);
   });
 });
