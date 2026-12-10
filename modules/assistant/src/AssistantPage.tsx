@@ -1,5 +1,5 @@
 import { useKernel, useLiveQuery, useModuleContext, useNavigateTo, useQueryParam } from "@life-os/kernel/react";
-import { Badge, Button, Card, cn, Field, Icon, Input, Select } from "@life-os/ui";
+import { Badge, Button, Card, cn, Field, Icon, Input, Select, speak, speechOutputSupported, stopSpeaking, unlockSpeech, useDictation, useSpeaking } from "@life-os/ui";
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { AiError, errorText, type KeyState } from "./provider";
 import { createAssistantService } from "./service";
@@ -65,8 +65,21 @@ export function AssistantPage() {
     return { settings, conversations: conversations.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)), memory, cost, msgs, actions };
   }, [service, conversationId]);
 
+  // voice: speak into the box (review, then send); replies can be read aloud
+  const typedBefore = useRef("");
+  const dictation = useDictation({
+    onText: (finalText, interim) => setText([typedBefore.current, finalText, interim].filter(Boolean).join(" ")),
+  });
+  const toggleMic = () => {
+    if (!dictation.listening) typedBefore.current = text.trim();
+    dictation.toggle();
+  };
+  useEffect(() => () => stopSpeaking(), []);
+
   const send = async (value: string) => {
     if (!value.trim() || busy) return;
+    unlockSpeech();
+    if (dictation.listening) dictation.stop();
     setBusy(true);
     setError(null);
     setText("");
@@ -74,6 +87,10 @@ export function AssistantPage() {
       const names = kernel.modules.map((m) => m.name);
       const r = await service.send(conversationId, value.trim(), kernel.aiTools(), names);
       setConversationId(r.conversationId);
+      if ((await service.getSettings()).autoSpeak) {
+        const reply = await service.messages.get(r.messageId);
+        if (reply?.text) speak(reply.id, reply.text);
+      }
     } catch (e) {
       setError({ message: errorText(e), kind: e instanceof AiError ? e.kind : undefined });
       setText(value);
@@ -127,6 +144,19 @@ export function AssistantPage() {
             <h1 className="text-lg font-bold">المساعد</h1>
             <p className="text-xs text-muted">يرى مهامك وعاداتك وأهدافك وملاحظاتك — ولا يغيّر شيئاً دون موافقتك.</p>
           </div>
+          {speechOutputSupported() && (
+            <Button
+              variant="ghost"
+              size="icon"
+              className={cn("size-9", data.settings.autoSpeak && "text-accent")}
+              aria-pressed={!!data.settings.autoSpeak}
+              aria-label={data.settings.autoSpeak ? "قراءة الردود بصوت عالٍ: مفعّلة" : "قراءة الردود بصوت عالٍ: متوقفة"}
+              title={data.settings.autoSpeak ? "الردود تُقرأ بصوت عالٍ — اضغط للإيقاف" : "اقرأ الردود بصوت عالٍ"}
+              onClick={() => { unlockSpeech(); if (data.settings.autoSpeak) stopSpeaking(); void service.saveSettings({ autoSpeak: !data.settings.autoSpeak }); }}
+            >
+              <Icon name={data.settings.autoSpeak ? "volume" : "volume-off"} className="size-4" />
+            </Button>
+          )}
           {conversationId && <Button variant="ghost" size="sm" onClick={() => setConversationId(null)}><Icon name="plus" className="size-4" />محادثة جديدة</Button>}
         </div>
 
@@ -168,12 +198,28 @@ export function AssistantPage() {
               onChange={(e) => setText(e.target.value)}
               onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void send(text); } }}
               rows={1}
-              placeholder={noKey ? "أضف مفتاح API من الإعدادات لتبدأ…" : "اكتب… «أضف عادة شرب الماء 8 أكواب يومياً»"}
+              placeholder={noKey ? "أضف مفتاح API من الإعدادات لتبدأ…" : dictation.listening ? "أستمع إليك… تكلّم ثم اضغط إيقاف" : "اكتب أو تكلّم… «أضف عادة شرب الماء 8 أكواب يومياً»"}
               aria-label="رسالة إلى المساعد"
               className="max-h-40 min-h-10 flex-1 resize-none bg-transparent px-3 py-2 text-sm leading-6 focus:outline-none"
             />
+            {dictation.supported && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                className={cn("size-10 shrink-0", dictation.listening && "animate-pulse bg-danger/15 text-danger hover:bg-danger/20 hover:text-danger")}
+                aria-pressed={dictation.listening}
+                aria-label={dictation.listening ? "إيقاف الاستماع" : "تكلّم بدل الكتابة"}
+                title={dictation.listening ? "إيقاف الاستماع" : "تكلّم بدل الكتابة"}
+                disabled={busy}
+                onClick={toggleMic}
+              >
+                <Icon name={dictation.listening ? "stop" : "mic"} className="size-4" />
+              </Button>
+            )}
             <Button type="submit" size="icon" className="size-10" disabled={busy || !text.trim()} aria-label="إرسال"><Icon name="send" className="size-4 -scale-x-100" /></Button>
           </form>
+          {dictation.error && <p role="alert" className="mt-2 px-2 text-xs text-danger">{dictation.error}</p>}
         </div>
       </div>
 
@@ -228,6 +274,22 @@ export function AssistantPage() {
   );
 }
 
+/** Reads one reply aloud, or stops it. */
+function ListenButton({ id, text }: { id: string; text: string }) {
+  const playing = useSpeaking() === id;
+  if (!speechOutputSupported()) return null;
+  return (
+    <button
+      type="button"
+      onClick={() => (playing ? stopSpeaking() : speak(id, text))}
+      className={cn("-mt-1 flex items-center gap-1.5 rounded-lg px-2 py-1 text-xs transition-colors hover:bg-surface-2", playing ? "text-accent" : "text-muted hover:text-ink")}
+    >
+      <Icon name={playing ? "stop" : "volume"} className="size-3.5" />
+      {playing ? "إيقاف القراءة" : "استمع"}
+    </button>
+  );
+}
+
 function MessageView({ m, actions }: { m: ChatMessage; actions: AiAction[] }) {
   const service = useAssistant();
   const navigate = useNavigateTo();
@@ -243,6 +305,7 @@ function MessageView({ m, actions }: { m: ChatMessage; actions: AiAction[] }) {
     <div className="flex justify-start">
       <div className="w-full max-w-[92%] space-y-3">
         <div className="rounded-2xl rounded-ss-md border border-line bg-surface px-4 py-3 text-sm leading-7"><RichText text={m.text} /></div>
+        {m.text && <ListenButton id={m.id} text={m.text} />}
         {actions.length > 0 && (
           <Card className="border-accent/40 p-4">
             <div className="mb-3 flex items-center justify-between">

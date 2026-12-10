@@ -56,6 +56,10 @@ import {
   type LucideIcon,
   Cloud,
   Share,
+  Mic,
+  Square,
+  Volume2,
+  VolumeOff,
 } from "lucide-react";
 import {
   forwardRef,
@@ -124,6 +128,10 @@ const icons: Record<string, LucideIcon> = {
   "bell": Bell,
   "cloud": Cloud,
   "share": Share,
+  "mic": Mic,
+  "stop": Square,
+  "volume": Volume2,
+  "volume-off": VolumeOff,
 };
 
 export function Icon({ name, className }: { name: string; className?: string }) {
@@ -612,3 +620,5 @@ export function LineChart({ data, height = 160, ariaLabel, min, max }: { data: C
     </div>
   );
 }
+
+export { dictationSupported, pickVoice, speak, speakableText, speechChunks, speechOutputSupported, stopSpeaking, unlockSpeech, useDictation, useSpeaking } from "./speech";

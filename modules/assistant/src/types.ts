@@ -59,6 +59,8 @@ export interface AssistantSettings {
   quickModel: string;
   /** USD per calendar month; requests stop when reached */
   monthlyCap: number;
+  /** read each new reply aloud (this device) */
+  autoSpeak?: boolean;
 }
 
 export const MODELS = [
