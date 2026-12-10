@@ -36,12 +36,34 @@ export class AiError extends Error {
   }
 }
 
+/** The Messages API body for a request (static parts marked for prompt caching). */
+export function anthropicBody(req: ModelRequest) {
+  const tools = req.tools.map((t, i) => (i === req.tools.length - 1 ? { ...t, cache_control: { type: "ephemeral" } } : t));
+  return {
+    model: req.model,
+    max_tokens: req.maxTokens ?? 2048,
+    system: [{ type: "text", text: req.system, cache_control: { type: "ephemeral" } }],
+    tools: tools.length ? tools : undefined,
+    messages: req.messages,
+  };
+}
+
+/** An error answer from the Claude API, in the user's words. */
+export function apiErrorToAi(status: number, body: string): AiError {
+  const b = body.toLowerCase();
+  if (status === 401 || status === 403 || b.includes("invalid x-api-key") || b.includes("authentication_error"))
+    return new AiError("مفتاح API غير صالح أو أُلغي. أنشئ مفتاحاً جديداً من platform.claude.com ← API Keys.", "auth");
+  if (b.includes("credit balance") || b.includes("billing"))
+    return new AiError("نفد رصيدك في Claude API. أضف رصيداً من platform.claude.com ← Settings ← Billing.", "api");
+  if (status === 429) return new AiError("طلبات كثيرة الآن. انتظر دقيقة ثم أعد المحاولة.", "api");
+  if (status === 529 || b.includes("overloaded")) return new AiError("خدمة Claude مزدحمة الآن. أعد المحاولة بعد قليل.", "api");
+  return new AiError(`خطأ من الخدمة (${status}). ${body.slice(0, 200)}`, "api");
+}
+
 /** Calls the Claude API directly from the device with the user's own key. */
 export function directAnthropic(apiKey: string, fetchImpl: typeof fetch = fetch): CallModel {
   return async (req) => {
     if (!apiKey) throw new AiError("أضف مفتاح Claude API من إعدادات المساعد.", "no-key");
-    // static parts (system + tools) are marked for prompt caching
-    const tools = req.tools.map((t, i) => (i === req.tools.length - 1 ? { ...t, cache_control: { type: "ephemeral" } } : t));
     let res: Response;
     try {
       res = await fetchImpl("https://api.anthropic.com/v1/messages", {
@@ -52,25 +74,80 @@ export function directAnthropic(apiKey: string, fetchImpl: typeof fetch = fetch)
           "anthropic-version": ANTHROPIC_VERSION,
           "anthropic-dangerous-direct-browser-access": "true",
         },
-        body: JSON.stringify({
-          model: req.model,
-          max_tokens: req.maxTokens ?? 2048,
-          system: [{ type: "text", text: req.system, cache_control: { type: "ephemeral" } }],
-          tools: tools.length ? tools : undefined,
-          messages: req.messages,
-        }),
+        body: JSON.stringify(anthropicBody(req)),
       });
     } catch {
       throw new AiError("تعذر الاتصال بخدمة الذكاء الاصطناعي. تحقق من الإنترنت.", "network");
     }
-    if (res.status === 401 || res.status === 403) throw new AiError("مفتاح API غير صالح أو لا يملك صلاحية.", "auth");
-    if (!res.ok) {
-      const body = await res.text().catch(() => "");
-      throw new AiError(`خطأ من الخدمة (${res.status}). ${body.slice(0, 200)}`, "api");
-    }
+    if (!res.ok) throw apiErrorToAi(res.status, await res.text().catch(() => ""));
     return (await res.json()) as ModelResponse;
   };
 }
+
+/* ---------------------------------------------------------------------------
+ * Gateway: the key lives in the user's account on the server (ADR-0006), so
+ * it is entered once and works on every device. The app supplies the
+ * transport (where the server is, who is signed in); the rules live here.
+ * ------------------------------------------------------------------------- */
+export type KeyState = { state: "signed-out" | "none" | "set"; hint?: string };
+
+export interface AiGateway {
+  call: CallModel;
+  keyStatus(): Promise<KeyState>;
+  /** Checks the key with Anthropic, then stores it in the account. */
+  saveKey(key: string): Promise<KeyState>;
+  removeKey(): Promise<KeyState>;
+}
+
+/**
+ * Sends one operation to the server and returns its HTTP status and JSON.
+ * Throws AiError itself when there is no connection or nobody is signed in.
+ */
+export type GatewayPost = (payload: Record<string, unknown>) => Promise<{ status: number; body: Record<string, unknown> }>;
+
+const SIGNED_OUT = new AiError("سجّل الدخول إلى حسابك (الإعدادات ← الحساب) ليعمل المساعد على كل أجهزتك.", "no-key");
+
+function gatewayError(status: number, body: Record<string, unknown>): AiError {
+  const code = String(body.error ?? "");
+  if (status === 401 || code === "unauthorized") return SIGNED_OUT;
+  if (code === "no_key") return new AiError("أضف مفتاح Claude API من إعدادات المساعد.", "no-key");
+  if (code === "bad_key_format") return new AiError("هذا لا يشبه مفتاح Claude API: المفتاح يبدأ بـ sk-ant- . انسخه كاملاً من platform.claude.com.", "auth");
+  if (code === "invalid_key" || code === "upstream") return apiErrorToAi(Number(body.status ?? status), String(body.message ?? ""));
+  return new AiError(`تعذّر ذلك على الخادم (${status}).`, "api");
+}
+
+export function createGateway(post: GatewayPost): AiGateway {
+  const op = async (payload: Record<string, unknown>) => {
+    const { status, body } = await post(payload);
+    if (status < 200 || status >= 300) throw gatewayError(status, body);
+    return body;
+  };
+  const asState = (b: Record<string, unknown>): KeyState => ({ state: b.state === "set" ? "set" : "none", hint: typeof b.hint === "string" ? b.hint : undefined });
+  return {
+    call: async (req) => (await op({ op: "messages", request: anthropicBody(req) })) as unknown as ModelResponse,
+    keyStatus: async () => {
+      try {
+        return asState(await op({ op: "status" }));
+      } catch (e) {
+        if (e === SIGNED_OUT) return { state: "signed-out" };
+        throw e;
+      }
+    },
+    saveKey: async (key) => asState(await op({ op: "save", key: key.trim() })),
+    removeKey: async () => asState(await op({ op: "remove" })),
+  };
+}
+
+let gateway: AiGateway | null = null;
+/** The standalone app registers its account's gateway at startup. */
+export function registerAiGateway(g: AiGateway | null) {
+  gateway = g;
+}
+export function aiGateway(): AiGateway | null {
+  return gateway;
+}
+/** Thrown by the app's transport when nobody is signed in. */
+export const signedOutError = () => SIGNED_OUT;
 
 /** USD per million tokens. Source: platform.claude.com/docs pricing (Dec 2026). */
 const PRICES: Record<string, { input: number; output: number; cacheRead: number }> = {

@@ -1,5 +1,7 @@
 import type { Kernel } from "@life-os/kernel";
+import { registerAiGateway } from "@life-os/module-assistant";
 import { getReminderPrefs, onReminderPrefsChange, registerPushChannel, reminderPrefsSetting } from "../notifications";
+import { accountAiGateway } from "./ai";
 import { watchAccount } from "./client";
 import { CLOUD } from "./config";
 import { enablePush, pushState, sendTestPush, startScheduleUpload } from "./push";
@@ -16,6 +18,7 @@ export function startCloud(kernel: Kernel) {
 
   registerSyncedSetting(reminderPrefsSetting);
   startSync(kernel);
+  registerAiGateway(accountAiGateway());
 
   let signedIn = false;
   let pushOn = false;

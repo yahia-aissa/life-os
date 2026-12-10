@@ -1,7 +1,7 @@
 import { useKernel, useLiveQuery, useModuleContext, useNavigateTo, useQueryParam } from "@life-os/kernel/react";
 import { Badge, Button, Card, cn, Field, Icon, Input, Select } from "@life-os/ui";
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { AiError, errorText } from "./provider";
+import { AiError, errorText, type KeyState } from "./provider";
 import { createAssistantService } from "./service";
 import { MODELS, MODULE_ID, type AiAction, type ChatMessage } from "./types";
 
@@ -50,7 +50,10 @@ export function AssistantPage() {
   const [showSettings, setShowSettings] = useState(false);
   /** null while checking; true when running on the viewer's Claude account (hosted page) */
   const [hosted, setHosted] = useState<boolean | null>(null);
+  /** the account's key on the server (standalone app); null while checking or without a server */
+  const [keyState, setKeyState] = useState<KeyState | null>(null);
   const bottom = useRef<HTMLDivElement>(null);
+  const gateway = service.gateway();
 
   const data = useLiveQuery(async () => {
     const [settings, conversations, memory, cost] = await Promise.all([service.getSettings(), service.conversations.list(), service.memory.list(), service.monthCost()]);
@@ -72,7 +75,10 @@ export function AssistantPage() {
     } catch (e) {
       setError({ message: errorText(e), kind: e instanceof AiError ? e.kind : undefined });
       setText(value);
-      if (e instanceof AiError && (e.kind === "no-key" || e.kind === "auth")) setShowSettings(true);
+      if (e instanceof AiError && (e.kind === "no-key" || e.kind === "auth")) {
+        setShowSettings(true);
+        if (gateway) void gateway.keyStatus().then(setKeyState, () => undefined);
+      }
     } finally {
       setBusy(false);
     }
@@ -100,8 +106,15 @@ export function AssistantPage() {
     return () => { alive = false; };
   }, [service, data?.settings.apiKey]);
 
+  useEffect(() => {
+    if (!gateway) return;
+    let alive = true;
+    void gateway.keyStatus().then((k) => alive && setKeyState(k), () => alive && setKeyState({ state: "none" }));
+    return () => { alive = false; };
+  }, [gateway]);
+
   if (!data) return null;
-  const noKey = !data.settings.apiKey && hosted === false;
+  const noKey = !data.settings.apiKey && (gateway ? !!keyState && keyState.state !== "set" : hosted === false);
 
   return (
     <div className="mx-auto grid max-w-6xl gap-4 lg:grid-cols-[1fr_280px]">
@@ -163,7 +176,7 @@ export function AssistantPage() {
       </div>
 
       <div className="space-y-4">
-        {(noKey || showSettings) && <SettingsCard onDone={() => setShowSettings(false)} />}
+        {(noKey || showSettings) && <SettingsCard onDone={() => setShowSettings(false)} keyState={keyState} onKeyState={setKeyState} />}
         {hosted && !showSettings && (
           <Card className="bg-accent/5">
             <p className="text-sm font-semibold text-accent">يعمل عبر حسابك في Claude</p>
@@ -253,18 +266,23 @@ function MessageView({ m, actions }: { m: ChatMessage; actions: AiAction[] }) {
   );
 }
 
-function SettingsCard({ onDone }: { onDone: () => void }) {
+function SettingsCard({ onDone, keyState, onKeyState }: { onDone: () => void; keyState: KeyState | null; onKeyState: (k: KeyState) => void }) {
   const service = useAssistant();
   const settings = useLiveQuery(() => service.getSettings(), [service]);
   const [key, setKey] = useState<string | null>(null);
   if (!settings) return null;
+  const gateway = service.gateway();
   return (
     <Card className="border-accent/40">
       <p className="mb-3 flex items-center gap-2 text-sm font-semibold"><Icon name="settings" className="size-4 text-accent" />إعداد المساعد</p>
       <div className="space-y-3">
-        <Field label="مفتاح Claude API" hint="يُحفظ على هذا الجهاز فقط ويُرسل مباشرة إلى Anthropic. أنشئه من platform.claude.com ← API Keys.">
-          <Input type="password" value={key ?? settings.apiKey} onChange={(e) => setKey(e.target.value)} placeholder="sk-ant-…" dir="ltr" autoComplete="off" />
-        </Field>
+        {gateway && !settings.apiKey ? (
+          <AccountKey keyState={keyState} onKeyState={onKeyState} />
+        ) : (
+          <Field label="مفتاح Claude API" hint="يُحفظ على هذا الجهاز فقط ويُرسل مباشرة إلى Anthropic. أنشئه من platform.claude.com ← API Keys.">
+            <Input type="password" value={key ?? settings.apiKey} onChange={(e) => setKey(e.target.value)} placeholder="sk-ant-…" dir="ltr" autoComplete="off" />
+          </Field>
+        )}
         <Field label="النموذج">
           <Select value={settings.chatModel} onChange={(e) => service.saveSettings({ chatModel: e.target.value })}>
             {MODELS.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
@@ -273,9 +291,75 @@ function SettingsCard({ onDone }: { onDone: () => void }) {
         <Field label="سقف الإنفاق الشهري ($)">
           <Input type="number" min={0} step={1} value={settings.monthlyCap} onChange={(e) => service.saveSettings({ monthlyCap: Math.max(0, Number(e.target.value)) })} />
         </Field>
-        <Button className="w-full" onClick={async () => { if (key !== null) await service.saveSettings({ apiKey: key.trim() }); setKey(null); onDone(); }}>حفظ</Button>
+        <Button className="w-full" variant={gateway && !settings.apiKey ? "subtle" : "primary"} onClick={async () => { if (key !== null) await service.saveSettings({ apiKey: key.trim() }); setKey(null); onDone(); }}>
+          {gateway && !settings.apiKey ? "تم" : "حفظ"}
+        </Button>
       </div>
     </Card>
+  );
+}
+
+/** The key kept in the user's account on the server: entered once, used on every device. */
+function AccountKey({ keyState, onKeyState }: { keyState: KeyState | null; onKeyState: (k: KeyState) => void }) {
+  const service = useAssistant();
+  const navigate = useNavigateTo();
+  const gateway = service.gateway()!;
+  const [value, setValue] = useState("");
+  const [replacing, setReplacing] = useState(false);
+  const [busy, setBusy] = useState<"save" | "remove" | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const run = async (what: "save" | "remove") => {
+    setBusy(what);
+    setError(null);
+    try {
+      const next = what === "save" ? await gateway.saveKey(value) : await gateway.removeKey();
+      onKeyState(next);
+      setValue("");
+      setReplacing(false);
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  if (!keyState) return <p className="text-xs text-muted">جارٍ التحقق من مفتاح حسابك…</p>;
+  if (keyState.state === "signed-out") {
+    return (
+      <div className="space-y-2 text-xs leading-relaxed text-muted">
+        <p>سجّل الدخول إلى حسابك أولاً: يُحفظ مفتاح Claude API في حسابك مرة واحدة ويعمل على كل أجهزتك.</p>
+        <Button size="sm" variant="subtle" onClick={() => navigate("/settings")}>فتح الحساب</Button>
+      </div>
+    );
+  }
+  if (keyState.state === "set" && !replacing) {
+    return (
+      <div className="space-y-2">
+        <p className="text-sm font-medium">مفتاح Claude API</p>
+        <p className="flex items-center gap-2 rounded-xl bg-accent/10 px-3 py-2 text-xs text-accent">
+          <Icon name="check" className="size-4 shrink-0" />
+          <span>محفوظ في حسابك ويعمل على كل أجهزتك{keyState.hint && <> (ينتهي بـ <span dir="ltr">{keyState.hint}</span>)</>}.</span>
+        </p>
+        <div className="flex gap-2">
+          <Button size="sm" variant="ghost" onClick={() => setReplacing(true)}>تغيير المفتاح</Button>
+          <Button size="sm" variant="danger" disabled={busy !== null} onClick={() => void run("remove")}>{busy === "remove" ? "جارٍ الحذف…" : "حذف"}</Button>
+        </div>
+        {error && <p role="alert" className="text-xs text-danger">{error}</p>}
+      </div>
+    );
+  }
+  return (
+    <form className="space-y-2" onSubmit={(e) => { e.preventDefault(); if (value.trim()) void run("save"); }}>
+      <Field label="مفتاح Claude API" hint="الصقه مرة واحدة: نتحقق منه مع Anthropic ثم يُحفظ مشفّراً في حسابك ويعمل على كل أجهزتك. أنشئه من platform.claude.com ← API Keys.">
+        <Input type="password" value={value} onChange={(e) => setValue(e.target.value)} placeholder="sk-ant-…" dir="ltr" autoComplete="off" />
+      </Field>
+      {error && <p role="alert" className="text-xs text-danger">{error}</p>}
+      <div className="flex gap-2">
+        <Button type="submit" size="sm" disabled={busy !== null || !value.trim()}>{busy === "save" ? "جارٍ التحقق من المفتاح…" : "حفظ في حسابي"}</Button>
+        {replacing && <Button type="button" size="sm" variant="ghost" onClick={() => { setReplacing(false); setError(null); }}>إلغاء</Button>}
+      </div>
+    </form>
   );
 }
 

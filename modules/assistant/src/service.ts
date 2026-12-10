@@ -1,14 +1,16 @@
 import { localDate, type AiTool, type ModuleContext } from "@life-os/kernel";
 import { buildSystemPrompt, runAgentTurn, runSampleTurn, trimHistory } from "./agent";
-import { AiError, costOf, directAnthropic, hostedSample, isSampleError, sampleErrorToAi, type CallModel, type ModelUsage, type SampleFn } from "./provider";
+import { aiGateway, AiError, costOf, directAnthropic, hostedSample, isSampleError, sampleErrorToAi, type AiGateway, type CallModel, type ModelUsage, type SampleFn } from "./provider";
 import type { AiAction, AssistantSettings, ChatMessage, Conversation, MemoryItem, UsageRecord } from "./types";
 
 export const DEFAULT_SETTINGS: AssistantSettings = { id: "settings", apiKey: "", chatModel: "claude-sonnet-5-5", quickModel: "claude-haiku-5-5", monthlyCap: 10 };
 
 export function createAssistantService(
   ctx: ModuleContext,
-  opts: { callModel?: (s: AssistantSettings) => CallModel; sample?: () => Promise<SampleFn | null> } = {},
+  opts: { callModel?: (s: AssistantSettings) => CallModel; sample?: () => Promise<SampleFn | null>; gateway?: AiGateway | null } = {},
 ) {
+  /** Where the model is reached, in order: a key on this device, the account's key on the server, the hosted page's Claude. */
+  const gw = () => (opts.gateway !== undefined ? opts.gateway : aiGateway());
   const conversations = ctx.repository<Conversation>("conversations", "conversation");
   const messages = ctx.repository<ChatMessage>("messages", "chat-message");
   const actions = ctx.repository<AiAction>("actions", "ai-action");
@@ -17,7 +19,11 @@ export function createAssistantService(
   const settingsTable = ctx.table<AssistantSettings>("settings");
 
   const getSettings = async (): Promise<AssistantSettings> => ({ ...DEFAULT_SETTINGS, ...(await settingsTable.get("settings")) });
-  const modelFor = (s: AssistantSettings) => (opts.callModel ? opts.callModel(s) : directAnthropic(s.apiKey));
+  const modelFor = (s: AssistantSettings): CallModel => {
+    if (opts.callModel) return opts.callModel(s);
+    const g = gw();
+    return !s.apiKey && g ? g.call : directAnthropic(s.apiKey);
+  };
 
   const monthCost = async (month = localDate().slice(0, 7)) => (await usage.list((u) => u.date.startsWith(month))).reduce((s, u) => s + u.cost, 0);
 
@@ -30,10 +36,10 @@ export function createAssistantService(
   };
 
   /** Hosted pages use the viewer's Claude account unless an API key is set. */
-  const sampleFor = async (s: AssistantSettings) => (s.apiKey || opts.callModel ? null : await (opts.sample ?? hostedSample)());
+  const sampleFor = async (s: AssistantSettings) => (s.apiKey || opts.callModel || gw() ? null : await (opts.sample ?? hostedSample)());
 
   const guard = async (s: AssistantSettings) => {
-    if (!s.apiKey && !opts.callModel) throw new AiError("أضف مفتاح Claude API من إعدادات المساعد.", "no-key");
+    if (!s.apiKey && !opts.callModel && !gw()) throw new AiError("أضف مفتاح Claude API من إعدادات المساعد.", "no-key");
     if ((await monthCost()) >= s.monthlyCap) throw new AiError(`بلغت سقف الإنفاق الشهري (${s.monthlyCap}$). يمكنك رفعه من الإعدادات.`, "cap");
   };
 
@@ -95,10 +101,13 @@ export function createAssistantService(
     remember: (text: string) => memory.create({ text: text.trim() }),
     forget: (id: string) => memory.remove(id),
 
-    /** Short AI reading of a completed review (used by the reviews module). */
     /** Whether the assistant runs on the viewer's Claude account (hosted page). */
     usesHostedClaude: async () => !!(await sampleFor(await getSettings())),
 
+    /** The account's key on the server, when the app has one (standalone app). */
+    gateway: () => gw(),
+
+    /** Short AI reading of a completed review (used by the reviews module). */
     async reviewInsight(reviewId: string) {
       const settings = await getSettings();
       const sample = await sampleFor(settings);
