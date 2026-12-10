@@ -4,6 +4,5 @@ dist-hosted
 .env
 .env.*
 !.env.example
-!apps/web/.env.hosted
 *.log
 .DS_Store

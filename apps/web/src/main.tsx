@@ -39,7 +39,7 @@ function buildRouter(kernel: Kernel) {
 }
 
 /** Built with `pnpm build:hosted` for publishing as a claude.ai page. */
-export const HOSTED = import.meta.env.VITE_TARGET === "hosted";
+export const HOSTED = import.meta.env.MODE === "hosted";
 
 function navigationFor(router: ReturnType<typeof buildRouter>): Navigation {
   const href = () => `${router.history.location.pathname}${router.history.location.search}`;
