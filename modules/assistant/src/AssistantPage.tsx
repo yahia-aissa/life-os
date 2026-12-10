@@ -44,6 +44,8 @@ export function AssistantPage() {
   const service = useAssistant();
   const kernel = useKernel();
   const [conversationId, setConversationId] = useState<string | null>(null);
+  /** the conversation waiting for "delete?" confirmation */
+  const [deleting, setDeleting] = useState<string | null>(null);
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<{ message: string; kind?: string } | null>(null);
@@ -117,7 +119,7 @@ export function AssistantPage() {
   const noKey = !data.settings.apiKey && (gateway ? !!keyState && keyState.state !== "set" : hosted === false);
 
   return (
-    <div className="mx-auto grid max-w-6xl gap-4 lg:grid-cols-[1fr_280px]">
+    <div className="mx-auto grid max-w-6xl grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_280px]">
       <div className="flex min-h-[calc(100dvh-8rem)] flex-col">
         <div className="mb-4 flex items-center gap-3">
           <span className="grid size-10 place-items-center rounded-2xl bg-accent text-on-accent"><Icon name="sparkles" /></span>
@@ -190,7 +192,24 @@ export function AssistantPage() {
             <ul className="max-h-60 space-y-1 overflow-y-auto text-sm">
               {data.conversations.map((c) => (
                 <li key={c.id}>
-                  <button type="button" onClick={() => setConversationId(c.id)} className={cn("w-full truncate rounded-lg px-2 py-1.5 text-start", c.id === conversationId ? "bg-accent/10 text-accent" : "text-muted hover:bg-surface-2")}>{c.title}</button>
+                  {deleting === c.id ? (
+                    <div className="flex items-center gap-2 rounded-lg bg-danger/10 px-2 py-1.5">
+                      <span className="min-w-0 flex-1 truncate text-xs" title={c.title}>حذف هذه المحادثة؟</span>
+                      <Button size="sm" variant="danger" onClick={async () => {
+                        await service.removeConversation(c.id);
+                        if (c.id === conversationId) setConversationId(null);
+                        setDeleting(null);
+                      }}>حذف</Button>
+                      <Button size="sm" variant="ghost" onClick={() => setDeleting(null)}>إلغاء</Button>
+                    </div>
+                  ) : (
+                    <div className={cn("group flex items-center rounded-lg", c.id === conversationId ? "bg-accent/10" : "hover:bg-surface-2")}>
+                      <button type="button" onClick={() => setConversationId(c.id)} className={cn("min-w-0 flex-1 truncate px-2 py-1.5 text-start", c.id === conversationId ? "text-accent" : "text-muted")}>{c.title}</button>
+                      <button type="button" onClick={() => setDeleting(c.id)} aria-label={`حذف المحادثة: ${c.title}`} title="حذف المحادثة" className="me-1 grid size-9 shrink-0 place-items-center rounded-md md:size-7 text-muted opacity-60 transition-opacity hover:bg-danger/10 hover:text-danger hover:opacity-100 focus-visible:opacity-100 group-hover:opacity-100">
+                        <Icon name="trash" className="size-3.5" />
+                      </button>
+                    </div>
+                  )}
                 </li>
               ))}
             </ul>

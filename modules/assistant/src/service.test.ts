@@ -85,4 +85,24 @@ describe("hosted assistant (no API key)", () => {
     expect(await service.usesHostedClaude()).toBe(false);
     kernel.close();
   });
+
+  it("deletes a conversation with its messages and proposals, but keeps what was spent", async () => {
+    const { kernel, service } = await boot([
+      { stop_reason: "tool_use", usage, content: [{ type: "tool_use", id: "u1", name: "planning_create_task", input: { title: "مهمة" } }] },
+      { stop_reason: "end_turn", usage, content: [{ type: "text", text: "اقترحت مهمة." }] },
+      { stop_reason: "end_turn", usage, content: [{ type: "text", text: "محادثة أخرى." }] },
+    ]);
+    const a = await service.send(null, "أضف مهمة", kernel.aiTools(), ["المهام"]);
+    const b = await service.send(null, "سؤال آخر", kernel.aiTools(), ["المهام"]);
+    const spent = await service.monthCost();
+
+    await service.removeConversation(a.conversationId);
+
+    expect((await service.conversations.list()).map((c) => c.id)).toEqual([b.conversationId]);
+    expect(await service.messages.list((m) => m.conversationId === a.conversationId)).toEqual([]);
+    expect(await service.actions.list((x) => x.conversationId === a.conversationId)).toEqual([]);
+    expect(await service.messages.list((m) => m.conversationId === b.conversationId)).toHaveLength(2);
+    expect(await service.monthCost()).toBe(spent);
+    kernel.close();
+  });
 });

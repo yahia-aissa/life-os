@@ -98,6 +98,21 @@ export function createAssistantService(
 
     reject: (actionId: string) => actions.update(actionId, { status: "rejected" }),
 
+    /**
+     * Deletes a conversation with its messages and the changes it proposed
+     * (soft delete, so other devices follow). Spending records stay: the
+     * monthly cap keeps counting what was already spent.
+     */
+    async removeConversation(id: string) {
+      const [msgs, acts] = await Promise.all([
+        messages.list((m) => m.conversationId === id),
+        actions.list((a) => a.conversationId === id),
+      ]);
+      for (const m of msgs) await messages.remove(m.id);
+      for (const a of acts) await actions.remove(a.id);
+      await conversations.remove(id);
+    },
+
     remember: (text: string) => memory.create({ text: text.trim() }),
     forget: (id: string) => memory.remove(id),
 
