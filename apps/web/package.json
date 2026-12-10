@@ -7,7 +7,8 @@
     "dev": "vite",
     "build": "tsc -p tsconfig.json && vite build",
     "build:hosted": "tsc -p tsconfig.json && vite build --mode hosted --base ./ --outDir dist-hosted",
-    "build:pwa": "tsc -p tsconfig.json && vite build --mode pwa --base ./ --outDir dist-pwa",
+    "icons": "node scripts/icons.mjs",
+    "build:pwa": "node scripts/icons.mjs && tsc -p tsconfig.json && vite build --mode pwa --base ./ --outDir dist-pwa",
     "preview": "vite preview",
     "typecheck": "tsc -p tsconfig.json"
   },

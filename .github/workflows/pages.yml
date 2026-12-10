@@ -1,0 +1,49 @@
+# Builds the standalone app and publishes it to GitHub Pages on every push to main.
+# The values below are public by design (publishable key, VAPID public key);
+# the database is protected by row-level security and secrets live in Supabase Vault.
+name: Deploy app
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm test
+      - run: pnpm --filter @life-os/web build:pwa
+        env:
+          VITE_SUPABASE_URL: https://yjkhmzdkrpcepsbquwnn.supabase.co
+          VITE_SUPABASE_KEY: sb_publishable_XANMjiqQ7umnLdNLaBUhRA_mrM1Z_g1
+          VITE_VAPID_PUBLIC_KEY: BIC9q4dNn6VSbjXbHQdNiL7Hd26oS7MYMW5-HImE2fYrZxKF-dZJjVdCZb0SMy5t1n-1wYMqSd-rBpStr3ggzBg
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: apps/web/dist-pwa
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
