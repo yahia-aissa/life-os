@@ -5,6 +5,8 @@ import { useEffect, useState } from "react";
 import { useMirrorStatus } from "./cloudMirror";
 import { CommandPalette } from "./CommandPalette";
 import { useDesktopInstall } from "./desktop";
+import { CLOUD } from "./cloud/config";
+import { useSyncStatus } from "./cloud/sync";
 import { dismissToast, requestOsPermission, useOsStatus, useReminderPrefs, useToasts } from "./notifications";
 
 function useNavItems() {
@@ -136,6 +138,23 @@ export function Shell() {
 }
 
 function StorageStatus() {
+  return CLOUD ? <CloudStatus /> : <MirrorStatus />;
+}
+
+function CloudStatus() {
+  const { status } = useSyncStatus();
+  const text = {
+    off: "بياناتك على هذا الجهاز وتعمل دون اتصال.",
+    "signed-out": "على هذا الجهاز فقط. سجّل الدخول من الإعدادات للمزامنة.",
+    syncing: "يزامن…",
+    synced: "متزامن مع أجهزتك ✓",
+    offline: "دون اتصال — تُزامَن التغييرات لاحقاً",
+    error: "تعذّرت المزامنة — ستُعاد المحاولة",
+  }[status];
+  return <p className={cn("mt-2 px-3 text-[11px] leading-relaxed", status === "error" ? "text-warn" : "text-faint")} role="status">{text}</p>;
+}
+
+function MirrorStatus() {
   const [status] = useMirrorStatus();
   const text = {
     off: "بياناتك على هذا الجهاز وتعمل دون اتصال.",

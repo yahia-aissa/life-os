@@ -49,12 +49,32 @@ const storage = {
 
 /* ---------------- preferences ---------------- */
 const PREFS_KEY = "lifeos.reminders.prefs";
+const PREFS_AT_KEY = "lifeos.reminders.prefsAt";
 const prefsStore = store<ReminderPrefs>(storage.read(PREFS_KEY, { enabled: true, groups: {} }));
+let prefsAt: string = storage.read(PREFS_AT_KEY, "1970-01-01T00:00:00.000Z");
+
+function savePrefs(next: ReminderPrefs, at: string) {
+  prefsAt = at;
+  prefsStore.set(next);
+  storage.write(PREFS_KEY, next);
+  storage.write(PREFS_AT_KEY, at);
+}
 
 export function useReminderPrefs(): [ReminderPrefs, (next: ReminderPrefs) => void] {
   const prefs = useSyncExternalStore(prefsStore.subscribe, prefsStore.get, prefsStore.get);
-  return [prefs, (next) => { prefsStore.set(next); storage.write(PREFS_KEY, next); }];
+  return [prefs, (next) => savePrefs(next, new Date().toISOString())];
 }
+
+export const getReminderPrefs = () => prefsStore.get();
+export const onReminderPrefsChange = (l: () => void) => { prefsStore.subscribe(l); };
+
+/** The reminder settings follow the person across devices when cloud sync is on. */
+export const reminderPrefsSetting = {
+  id: "reminders",
+  read: () => ({ value: prefsStore.get() as unknown, updatedAt: prefsAt }),
+  write: (value: unknown, updatedAt: string) => savePrefs(value as ReminderPrefs, updatedAt),
+  subscribe: (l: () => void) => prefsStore.subscribe(l),
+};
 
 /* ---------------- in-app toasts ---------------- */
 export interface Toast { id: number; text: string; path?: string }
@@ -72,10 +92,28 @@ export function dismissToast(id: number) {
 export const useToasts = () => useSyncExternalStore(toastStore.subscribe, toastStore.get, toastStore.get);
 
 /* ---------------- system notifications ---------------- */
-export type OsChannel = "desktop" | "web" | "none";
-export interface OsStatus { channel: OsChannel; state: DesktopPermissionState }
+export type OsChannel = "desktop" | "web" | "push" | "none";
+export interface OsStatus { channel: OsChannel; state: DesktopPermissionState | "needs-install" }
+
+/**
+ * Server push (standalone build): reminders come from the server to every
+ * device, even closed. Registered by the cloud layer; `delivering()` is true
+ * when the server is sending this device's reminders (then the local timer stays quiet).
+ */
+export interface PushChannel {
+  state(): Promise<"unsupported" | "needs-install" | "denied" | "off" | "on">;
+  enable(): Promise<unknown>;
+  test(): Promise<void>;
+  delivering(): boolean;
+}
+let pushChannel: PushChannel | null = null;
+export function registerPushChannel(c: PushChannel) {
+  pushChannel = c;
+  void refreshOsStatus();
+}
 
 async function channel(): Promise<OsChannel> {
+  if (pushChannel && (await pushChannel.state()) !== "unsupported") return "push";
   const d = await getDesktop();
   if (d?.notification && d.permissions) return "desktop";
   if (!HOSTED && typeof Notification !== "undefined") return "web";
@@ -92,6 +130,10 @@ export async function osStatus(): Promise<OsStatus> {
     const p = Notification.permission;
     return { channel: c, state: p === "default" ? "prompt" : p };
   }
+  if (c === "push") {
+    const p = await pushChannel!.state();
+    return { channel: c, state: p === "on" ? "granted" : p === "off" ? "prompt" : p === "denied" ? "denied" : p === "needs-install" ? "needs-install" : "unavailable" };
+  }
   return { channel: c, state: "unavailable" };
 }
 
@@ -106,7 +148,8 @@ export function useOsStatus() {
 /** Call from a click: asks the system for permission. */
 export async function requestOsPermission() {
   const c = await channel();
-  if (c === "desktop") await (await getDesktop())!.permissions!.request(["notifications"]).catch(() => undefined);
+  if (c === "push") await pushChannel!.enable().catch((e) => console.warn("[reminders] push", e));
+  else if (c === "desktop") await (await getDesktop())!.permissions!.request(["notifications"]).catch(() => undefined);
   else if (c === "web") await Notification.requestPermission().catch(() => undefined);
   await refreshOsStatus();
 }
@@ -118,6 +161,16 @@ export async function manageOsPermission() {
 }
 
 let navigateTo: (path: string) => void = () => {};
+
+/** "أرسل تذكيراً تجريبياً": through the server when it delivers here, else right away. */
+export async function sendTestReminder(): Promise<"server" | "local"> {
+  if (pushChannel?.delivering()) {
+    await pushChannel.test();
+    return "server";
+  }
+  await deliver("هذا تذكير تجريبي من نظام حياتي ✓", "/settings");
+  return "local";
+}
 
 /** System notification when allowed, otherwise an in-app toast. */
 export async function deliver(text: string, path?: string) {
@@ -166,7 +219,9 @@ export function startReminders(kernel: Kernel, navigate: (path: string) => void)
       cache = { at: now, items: [...a, ...b] };
     }
     const groups = kernel.reminderGroups();
-    const due = dueReminders(cache.items, prefsStore.get(), groups, new Date(Math.max(last, now - MAX_CATCH_UP)), new Date(now), delivered);
+    const due = pushChannel?.delivering()
+      ? []
+      : dueReminders(cache.items, prefsStore.get(), groups, new Date(Math.max(last, now - MAX_CATCH_UP)), new Date(now), delivered);
     last = now;
     for (const { reminder, lead } of due) {
       delivered.add(reminder.key);

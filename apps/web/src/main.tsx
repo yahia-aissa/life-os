@@ -1,6 +1,7 @@
 import { createKernel, type Kernel } from "@life-os/kernel";
 import { KernelProvider, type Navigation } from "@life-os/kernel/react";
 import {
+  createHashHistory,
   createMemoryHistory,
   createRootRoute,
   createRoute,
@@ -12,7 +13,8 @@ import { createRoot } from "react-dom/client";
 import { startCloudMirror } from "./cloudMirror";
 import { setupDesktopWindow } from "./desktop";
 import { installedModules } from "./modules";
-import { HOSTED } from "./platform";
+import { HOSTED, PWA } from "./platform";
+import { startCloud } from "./cloud";
 import { startReminders } from "./notifications";
 import { Shell } from "./Shell";
 import "./styles.css";
@@ -38,7 +40,8 @@ function buildRouter(kernel: Kernel) {
   return createRouter({
     routeTree: rootRoute.addChildren([todayRoute, settingsRoute, ...moduleRoutes]),
     // Hosted inside a sandboxed frame the address bar isn't ours: keep routes in memory.
-    history: HOSTED ? createMemoryHistory({ initialEntries: ["/"] }) : undefined,
+    // The standalone build lives on a static host: hash routes need no server rules.
+    history: HOSTED ? createMemoryHistory({ initialEntries: ["/"] }) : PWA ? createHashHistory() : undefined,
   });
 }
 
@@ -64,6 +67,7 @@ async function boot() {
       void startCloudMirror(kernel);
       void setupDesktopWindow();
     }
+    if (PWA) startCloud(kernel);
     const navigation = navigationFor(router);
     startReminders(kernel, navigation.navigate);
     root.render(

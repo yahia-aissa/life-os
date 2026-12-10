@@ -169,6 +169,11 @@ body {
   -webkit-backdrop-filter: blur(24px) saturate(140%);
 }
 
+/* Installed app (iPhone status bar overlays the page): keep content below it */
+@media (display-mode: standalone) {
+  body { padding-top: env(safe-area-inset-top); }
+}
+
 /* Slim, quiet scrollbars */
 * {
   scrollbar-width: thin;

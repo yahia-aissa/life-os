@@ -2,6 +2,8 @@ import { formatArabicDate, localDate, minutesAr } from "@life-os/kernel";
 import { AppLink, useKernel, useLiveQuery } from "@life-os/kernel/react";
 import { cn, Icon, Progress, Stat, type Tone } from "@life-os/ui";
 import { useEffect, useState } from "react";
+import { CLOUD } from "./cloud/config";
+import { useAccount } from "./cloud/client";
 
 function greeting(hour: number) {
   if (hour < 5) return "ليلة هادئة";
@@ -88,6 +90,19 @@ function NextPrayer() {
   );
 }
 
+/** Until this device is signed in, its data stays here only. */
+function SignInHint() {
+  const account = useAccount();
+  if (account !== null) return null;
+  return (
+    <AppLink to="/settings" className="mb-5 flex items-center gap-3 rounded-2xl border border-accent/30 bg-accent/10 px-4 py-3 text-sm text-ink hover:bg-accent/15">
+      <Icon name="cloud" className="size-5 shrink-0 text-accent" />
+      <span className="flex-1">سجّل الدخول لتظهر بياناتك على كل أجهزتك ولتصلك التذكيرات حتى والتطبيق مغلق.</span>
+      <span className="font-medium text-accent">الإعدادات</span>
+    </AppLink>
+  );
+}
+
 export function TodayPage() {
   const kernel = useKernel();
   const widgets = kernel.widgets("today");
@@ -103,6 +118,8 @@ export function TodayPage() {
         <p className="mt-1 text-sm text-muted">هذا ما ينتظرك اليوم.</p>
         <NextPrayer />
       </header>
+
+      {CLOUD && <SignInHint />}
 
       <section aria-label="ملخص اليوم" className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Tile

@@ -5,7 +5,10 @@ import { useEffect, useRef, useState } from "react";
 import { useMirrorStatus } from "./cloudMirror";
 import { saveFile } from "./platform";
 import { useDesktopInstall } from "./desktop";
-import { deliver, manageOsPermission, refreshOsStatus, requestOsPermission, useOsStatus, useReminderPrefs } from "./notifications";
+import { manageOsPermission, refreshOsStatus, requestOsPermission, sendTestReminder, useOsStatus, useReminderPrefs } from "./notifications";
+import { AccountCard } from "./cloud/AccountCard";
+import { CLOUD } from "./cloud/config";
+import { useAccount } from "./cloud/client";
 import { useTheme, type Theme } from "./theme";
 
 const LAST_BACKUP_KEY = "life-os:last-backup";
@@ -148,6 +151,8 @@ export function SettingsPage() {
         )}
       </Card>
 
+      {CLOUD && <AccountCard />}
+
       <RemindersCard />
 
       <ThemeCard />
@@ -229,7 +234,8 @@ function RemindersCard() {
   const kernel = useKernel();
   const [prefs, setPrefs] = useReminderPrefs();
   const os = useOsStatus();
-  const [sent, setSent] = useState(false);
+  const [sent, setSent] = useState<string | null>(null);
+  const account = useAccount();
   useEffect(() => { void refreshOsStatus(); }, []);
   const groups = kernel.reminderGroups();
 
@@ -245,8 +251,17 @@ function RemindersCard() {
       <div className="rounded-2xl border border-line bg-surface-2 p-3 text-sm">
         {os === null ? (
           <p className="text-muted">يتحقق من الإشعارات…</p>
+        ) : os.channel === "push" && os.state === "needs-install" ? (
+          <p className="leading-relaxed text-muted">
+            على آيفون تصل الإشعارات للتطبيق المثبّت فقط: افتح هذه الصفحة في Safari، واضغط زر المشاركة <Icon name="share" className="inline size-4 align-text-bottom" /> ثم «إضافة إلى الشاشة الرئيسية»، وافتح التطبيق من أيقونته ثم عد إلى هنا.
+          </p>
+        ) : os.channel === "push" && os.state === "prompt" && !account ? (
+          <p className="text-muted">سجّل الدخول أولاً من بطاقة «الحساب والمزامنة»، ثم فعّل الإشعارات هنا.</p>
         ) : os.state === "granted" ? (
-          <p className="flex items-center gap-2 text-ink"><Icon name="check" className="size-4 text-accent" />تصلك التذكيرات كإشعارات {os.channel === "desktop" ? "على سطح المكتب" : "من المتصفح"}.</p>
+          <p className="flex items-center gap-2 text-ink">
+            <Icon name="check" className="size-4 shrink-0 text-accent" />
+            {os.channel === "push" ? "تصلك التذكيرات على هذا الجهاز حتى والتطبيق مغلق." : `تصلك التذكيرات كإشعارات ${os.channel === "desktop" ? "على سطح المكتب" : "من المتصفح"}.`}
+          </p>
         ) : os.state === "prompt" ? (
           <div className="flex flex-wrap items-center justify-between gap-3">
             <p className="text-muted">اسمح بالإشعارات لتصلك التذكيرات حتى وأنت في برنامج آخر.</p>
@@ -254,9 +269,10 @@ function RemindersCard() {
           </div>
         ) : os.state === "denied" ? (
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <p className="text-muted">الإشعارات مرفوضة، فتظهر التذكيرات داخل التطبيق فقط.</p>
+            <p className="text-muted">{os.channel === "push" ? "الإشعارات مرفوضة لهذا التطبيق. فعّلها من إعدادات الجهاز، في قسم الإشعارات." : "الإشعارات مرفوضة، فتظهر التذكيرات داخل التطبيق فقط."}</p>
             {os.channel === "desktop" && <Button size="sm" variant="subtle" onClick={() => void manageOsPermission()}>إدارة الأذونات</Button>}
           </div>
+
         ) : (
           <p className="text-muted">تظهر التذكيرات هنا داخل التطبيق ما دام مفتوحاً. لتصلك كإشعارات من النظام، ثبّت التطبيق على سطح المكتب من بطاقة «تطبيق سطح المكتب».</p>
         )}
@@ -284,10 +300,19 @@ function RemindersCard() {
       </ul>
 
       <div className="mt-2 flex items-center gap-3">
-        <Button variant="subtle" size="sm" onClick={() => { void deliver("هذا تذكير تجريبي من نظام حياتي ✓", "/settings"); setSent(true); }}>
+        <Button
+          variant="subtle"
+          size="sm"
+          onClick={() => {
+            setSent(null);
+            sendTestReminder()
+              .then((how) => setSent(how === "server" ? "أُرسل عبر الخادم، ويصلك خلال دقيقة." : "أُرسل."))
+              .catch(() => setSent("تعذّر الإرسال الآن. تحقق من الاتصال ثم أعد المحاولة."));
+          }}
+        >
           <Icon name="bell" className="size-4" />أرسل تذكيراً تجريبياً
         </Button>
-        {sent && <span className="text-xs text-muted" role="status">أُرسل.</span>}
+        {sent && <span className="text-xs text-muted" role="status">{sent}</span>}
       </div>
     </Card>
   );

@@ -7,6 +7,9 @@ type ClaudeHost = { use(name: string): Promise<unknown> };
 /** Built with `pnpm build:hosted` for publishing as a claude.ai page. */
 export const HOSTED = import.meta.env.MODE === "hosted";
 
+/** Built with `pnpm build:pwa`: the standalone web app (own link, installable, cloud sync). */
+export const PWA = import.meta.env.MODE === "pwa";
+
 export function host(): ClaudeHost | null {
   const c = (window as unknown as { claude?: ClaudeHost }).claude;
   return c && typeof c.use === "function" ? c : null;

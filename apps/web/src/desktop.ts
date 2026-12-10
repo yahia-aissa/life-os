@@ -34,7 +34,7 @@ export type DesktopPermissionState = "granted" | "prompt" | "denied" | "unavaila
 let desktopPromise: Promise<DesktopApi | null> | null = null;
 export const getDesktop = () => (desktopPromise ??= useCapability<DesktopApi>("desktop"));
 
-/** The app icon: a rounded teal tile with the Life OS spark, drawn at 256 px. */
+/** The app icon: a rounded amber tile with the Life OS spark (same as the PWA icons), drawn at 256 px. */
 export function drawAppIcon(size = 256): string {
   const c = document.createElement("canvas");
   c.width = c.height = size;
@@ -44,9 +44,9 @@ export function drawAppIcon(size = 256): string {
   const r = 56 * s, m = 8 * s, w = size - 2 * m;
   g.beginPath();
   g.roundRect(m, m, w, w, r);
-  const bg = g.createLinearGradient(0, m, 0, m + w);
-  bg.addColorStop(0, "#14897f");
-  bg.addColorStop(1, "#0b5f58");
+  const bg = g.createLinearGradient(m, m, m + w, m + w);
+  bg.addColorStop(0, "#f9c07c");
+  bg.addColorStop(1, "#ee8350");
   g.fillStyle = bg;
   g.fill();
   // four-point spark
@@ -61,13 +61,13 @@ export function drawAppIcon(size = 256): string {
     g.closePath();
     g.fill();
   };
-  g.fillStyle = "#ffffff";
-  g.shadowColor = "rgba(0,0,0,0.18)";
+  g.fillStyle = "#2b1404";
+  g.shadowColor = "rgba(120,50,10,0.25)";
   g.shadowBlur = 10 * s;
   g.shadowOffsetY = 4 * s;
   spark(cx - 8 * s, cy + 6 * s, 78 * s, 0.24);
   g.shadowColor = "transparent";
-  g.fillStyle = "#a7f3e7";
+  g.fillStyle = "#fff6e8";
   spark(cx + 58 * s, cy - 60 * s, 26 * s, 0.3);
   return c.toDataURL("image/png");
 }

@@ -54,6 +54,8 @@ import {
   X,
   Zap,
   type LucideIcon,
+  Cloud,
+  Share,
 } from "lucide-react";
 import {
   forwardRef,
@@ -120,6 +122,8 @@ const icons: Record<string, LucideIcon> = {
   "star": Star,
   "layers": Layers,
   "bell": Bell,
+  "cloud": Cloud,
+  "share": Share,
 };
 
 export function Icon({ name, className }: { name: string; className?: string }) {

@@ -7,6 +7,7 @@
     "dev": "vite",
     "build": "tsc -p tsconfig.json && vite build",
     "build:hosted": "tsc -p tsconfig.json && vite build --mode hosted --base ./ --outDir dist-hosted",
+    "build:pwa": "tsc -p tsconfig.json && vite build --mode pwa --base ./ --outDir dist-pwa",
     "preview": "vite preview",
     "typecheck": "tsc -p tsconfig.json"
   },
@@ -25,6 +26,7 @@
     "@life-os/module-planning": "workspace:*",
     "@life-os/module-reviews": "workspace:*",
     "@life-os/ui": "workspace:*",
+    "@supabase/supabase-js": "^2.120.0",
     "@tanstack/react-router": "^1.120.0",
     "react": "^19.1.0",
     "react-dom": "^19.1.0"
