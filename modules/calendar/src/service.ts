@@ -1,5 +1,5 @@
-import { addDays, weekdayOf, type ModuleContext, type NewEntity } from "@life-os/kernel";
-import { ALGERIAN_CITIES } from "./prayer";
+import { addDays, weekdayOf, type ModuleContext, type NewEntity, type Reminder } from "@life-os/kernel";
+import { ALGERIAN_CITIES, PRAYER_LABEL, prayerTimes } from "./prayer";
 import type { CalendarEvent, CalendarSettings, Occurrence } from "./types";
 
 export const SETTINGS_ID = "settings";
@@ -106,3 +106,20 @@ export const parseTime = (v: string): number | null => {
   return m ? Number(m[1]) * 60 + Number(m[2]) : null;
 };
 export const toTimeInput = (minutes: number) => `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
+
+/** Prayer and appointment reminders for one day (pure, for the kernel's reminders). */
+export function calendarReminders(date: string, events: CalendarEvent[], settings: Pick<CalendarSettings, "cityId" | "showPrayers">): Reminder[] {
+  const out: Reminder[] = [];
+  if (settings.showPrayers) {
+    const times = prayerTimes(date, cityOf(settings));
+    for (const name of ["fajr", "dhuhr", "asr", "maghrib", "isha"] as const) {
+      const label = `صلاة ${PRAYER_LABEL[name]}`;
+      out.push({ key: `prayer:${name}:${date}`, date, at: times[name], group: "prayer", text: `حان وقت ${label} (${toTimeInput(times[name])})`, label, path: "/calendar" });
+    }
+  }
+  for (const o of occurrences(events, date, date)) {
+    if (o.event.start === null) continue;
+    out.push({ key: `event:${o.event.id}:${date}`, date, at: o.event.start, group: "events", text: `يبدأ الآن: ${o.event.title} (${toTimeInput(o.event.start)})`, label: o.event.title, path: "/calendar" });
+  }
+  return out;
+}

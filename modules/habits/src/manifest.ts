@@ -1,7 +1,7 @@
 import { defineModule, localDate, matchesSearch, metricsProvider } from "@life-os/kernel";
 import { z } from "zod";
 import { HabitsPage } from "./HabitsPage";
-import { completionRate, dayProgress, indexLogs, isDoneOn, isDue, scheduleLabel, streak } from "./logic";
+import { completionRate, dayProgress, indexLogs, isDoneOn, isDue, scheduleLabel, streak, eveningNudge } from "./logic";
 import { createHabitsService } from "./service";
 import { TodayHabitsWidget } from "./TodayHabitsWidget";
 import { MODULE_ID } from "./types";
@@ -29,6 +29,18 @@ export const habitsModule = defineModule({
     { id: "habits-hardest", prompt: "أي عادة كانت الأصعب هذا الأسبوع، وما الذي عرقلها؟", periods: ["weekly"] },
     { id: "habits-keep", prompt: "هل هناك عادة تريد إضافتها أو التخلي عنها؟", periods: ["monthly"] },
   ],
+
+  reminders: (ctx) => {
+    const service = createHabitsService(ctx);
+    return {
+      groups: [{ id: "evening", label: "تذكير العادات المسائي", description: "في التاسعة مساءً، إن بقيت عادات لم تُكملها", icon: "habits", defaultLead: 0 }],
+      items: async (date) => {
+        const [habits, logs] = await Promise.all([service.habits.list((h) => !h.archivedAt), service.logs.list()]);
+        const r = eveningNudge(habits, indexLogs(logs), date);
+        return r ? [r] : [];
+      },
+    };
+  },
 
   metrics: (ctx) => {
     const service = createHabitsService(ctx);

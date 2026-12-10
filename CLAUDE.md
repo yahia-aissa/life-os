@@ -35,6 +35,8 @@ docs/             ARCHITECTURE.md, MVP.md, adr/
 9. To act on another module, call its public tool: `ctx.runTool(name, input)` / `kernel.runTool`.
    Every module's `aiTools` ARE its public API — keep them small, validated (Zod) and in Arabic.
 10. Metrics use `metricsProvider(load, compute)` so analytics can batch many ranges in one read.
+    Timed nudges (prayer, appointment, daily summary) are a module's `reminders` provider;
+    the app delivers them (system notification or in-app toast). Modules never call notification APIs.
 11. Never return a value from a `useEffect` arrow except a cleanup function
     (e.g. `scrollIntoView` returns a Promise in modern browsers). Debounced saves must
     flush on unmount, never just clear the timer.

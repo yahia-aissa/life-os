@@ -1,7 +1,7 @@
 import { addDays, defineModule, localDate, matchesSearch, metricsProvider } from "@life-os/kernel";
 import { z } from "zod";
 import { CalendarPage } from "./CalendarPage";
-import { cityOf, createCalendarService, occurrences, parseTime } from "./service";
+import { calendarReminders, cityOf, createCalendarService, occurrences, parseTime } from "./service";
 import { PRAYER_LABEL, prayerTimes } from "./prayer";
 import { TodayScheduleWidget } from "./TodayScheduleWidget";
 import { EVENT_ENTITY, MODULE_ID } from "./types";
@@ -38,6 +38,20 @@ export const calendarModule = defineModule({
           key: `event:${o.event.id}:${o.date}`, date: o.date, start: o.event.start ?? undefined, end: o.event.end ?? undefined,
           title: o.event.title, icon: "calendar", path: "/calendar", ref: { type: EVENT_ENTITY, id: o.event.id },
         })),
+    };
+  },
+
+  reminders: (ctx) => {
+    const service = createCalendarService(ctx);
+    return {
+      groups: [
+        { id: "prayer", label: "أوقات الصلاة", description: "تنبيه عند كل أذان، أو قبله بدقائق", icon: "moon", defaultLead: 0, leads: [0, 5, 10, 15] },
+        { id: "events", label: "المواعيد", description: "قبل بداية كل موعد أو وقت محجوز", icon: "calendar", defaultLead: 10, leads: [0, 5, 10, 15, 30] },
+      ],
+      items: async (date) => {
+        const [events, settings] = await Promise.all([service.events.list(), service.getSettings()]);
+        return calendarReminders(date, events, settings);
+      },
     };
   },
 

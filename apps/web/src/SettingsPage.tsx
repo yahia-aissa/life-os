@@ -1,10 +1,12 @@
-import { exportBackup, importBackup, localDate, parseBackup, tableCounts, type Backup } from "@life-os/kernel";
+import { exportBackup, groupSetting, importBackup, localDate, parseBackup, tableCounts, type Backup } from "@life-os/kernel";
 import { useKernel, useLiveQuery } from "@life-os/kernel/react";
-import { Badge, Button, Card, CardHeader, Icon, PageHeader } from "@life-os/ui";
-import { useRef, useState } from "react";
+import { Badge, Button, Card, CardHeader, ChoiceChips, cn, Icon, PageHeader, Switch } from "@life-os/ui";
+import { useEffect, useRef, useState } from "react";
 import { useMirrorStatus } from "./cloudMirror";
 import { saveFile } from "./platform";
 import { useDesktopInstall } from "./desktop";
+import { deliver, manageOsPermission, refreshOsStatus, requestOsPermission, useOsStatus, useReminderPrefs } from "./notifications";
+import { useTheme, type Theme } from "./theme";
 
 const LAST_BACKUP_KEY = "life-os:last-backup";
 
@@ -146,6 +148,10 @@ export function SettingsPage() {
         )}
       </Card>
 
+      <RemindersCard />
+
+      <ThemeCard />
+
       <DesktopCard />
 
       <Card>
@@ -193,6 +199,96 @@ function DesktopCard() {
       {state === "unavailable" && (
         <p className="mt-3 text-sm text-muted">التثبيت كتطبيق متاح من تطبيق Claude لسطح المكتب: افتح هذه الصفحة هناك ثم اضغط «ثبّت كتطبيق».</p>
       )}
+    </Card>
+  );
+}
+
+function ThemeCard() {
+  const [theme, setTheme] = useTheme();
+  return (
+    <Card>
+      <CardHeader title="المظهر" icon="sun" />
+      <ChoiceChips<Theme>
+        value={theme}
+        onChange={setTheme}
+        items={[
+          { value: "dark", label: "داكن" },
+          { value: "light", label: "فاتح" },
+          { value: "system", label: "حسب الجهاز" },
+        ]}
+      />
+      <p className="mt-3 text-xs text-muted">«حسب الجهاز» يتبع إعداد النظام: فاتح في النهار وداكن في الليل إن كان جهازك مضبوطاً على ذلك.</p>
+    </Card>
+  );
+}
+
+const LEAD_LABEL = (m: number) => (m === 0 ? "في وقتها" : `قبل ${m} د`);
+
+/** Reminders: master switch, how they are delivered on this device, and each group. */
+function RemindersCard() {
+  const kernel = useKernel();
+  const [prefs, setPrefs] = useReminderPrefs();
+  const os = useOsStatus();
+  const [sent, setSent] = useState(false);
+  useEffect(() => { void refreshOsStatus(); }, []);
+  const groups = kernel.reminderGroups();
+
+  const setGroup = (key: string, patch: Partial<{ on: boolean; lead: number }>) => {
+    const g = groups.find((x) => x.key === key)!;
+    setPrefs({ ...prefs, groups: { ...prefs.groups, [key]: { ...groupSetting(prefs, g), ...patch } } });
+  };
+
+  return (
+    <Card>
+      <CardHeader title="التذكيرات" icon="bell" action={<Switch checked={prefs.enabled} onChange={(enabled) => setPrefs({ ...prefs, enabled })} label="تفعيل التذكيرات" />} />
+
+      <div className="rounded-2xl border border-line bg-surface-2 p-3 text-sm">
+        {os === null ? (
+          <p className="text-muted">يتحقق من الإشعارات…</p>
+        ) : os.state === "granted" ? (
+          <p className="flex items-center gap-2 text-ink"><Icon name="check" className="size-4 text-accent" />تصلك التذكيرات كإشعارات {os.channel === "desktop" ? "على سطح المكتب" : "من المتصفح"}.</p>
+        ) : os.state === "prompt" ? (
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="text-muted">اسمح بالإشعارات لتصلك التذكيرات حتى وأنت في برنامج آخر.</p>
+            <Button size="sm" onClick={() => void requestOsPermission()}><Icon name="bell" className="size-4" />اسمح بالإشعارات</Button>
+          </div>
+        ) : os.state === "denied" ? (
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="text-muted">الإشعارات مرفوضة، فتظهر التذكيرات داخل التطبيق فقط.</p>
+            {os.channel === "desktop" && <Button size="sm" variant="subtle" onClick={() => void manageOsPermission()}>إدارة الأذونات</Button>}
+          </div>
+        ) : (
+          <p className="text-muted">تظهر التذكيرات هنا داخل التطبيق ما دام مفتوحاً. لتصلك كإشعارات من النظام، ثبّت التطبيق على سطح المكتب من بطاقة «تطبيق سطح المكتب».</p>
+        )}
+      </div>
+
+      <ul className={cn("mt-2 divide-y divide-line", !prefs.enabled && "pointer-events-none opacity-50")}>
+        {groups.map((g) => {
+          const cur = groupSetting(prefs, g);
+          return (
+            <li key={g.key} className="py-3.5">
+              <div className="flex items-start gap-3">
+                <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-surface-2 text-accent"><Icon name={g.icon} className="size-[18px]" /></span>
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-medium">{g.label}</p>
+                  {g.description && <p className="mt-0.5 text-xs text-muted">{g.description}</p>}
+                </div>
+                <Switch checked={cur.on} onChange={(on) => setGroup(g.key, { on })} label={g.label} />
+              </div>
+              {g.leads && cur.on && (
+                <ChoiceChips className="mt-2.5 ps-12" value={cur.lead} onChange={(lead) => setGroup(g.key, { lead })} items={g.leads.map((m) => ({ value: m, label: LEAD_LABEL(m) }))} />
+              )}
+            </li>
+          );
+        })}
+      </ul>
+
+      <div className="mt-2 flex items-center gap-3">
+        <Button variant="subtle" size="sm" onClick={() => { void deliver("هذا تذكير تجريبي من نظام حياتي ✓", "/settings"); setSent(true); }}>
+          <Icon name="bell" className="size-4" />أرسل تذكيراً تجريبياً
+        </Button>
+        {sent && <span className="text-xs text-muted" role="status">أُرسل.</span>}
+      </div>
     </Card>
   );
 }

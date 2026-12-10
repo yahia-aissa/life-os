@@ -1,6 +1,6 @@
 import { defineModule, localDate, matchesSearch, metricsProvider } from "@life-os/kernel";
 import { z } from "zod";
-import { createTasksService, selectTasks } from "./service";
+import { createTasksService, selectTasks, morningSummary } from "./service";
 import { TasksPage } from "./TasksPage";
 import { TodayTasksWidget } from "./TodayTasksWidget";
 import { MODULE_ID } from "./types";
@@ -58,6 +58,17 @@ export const planningModule = defineModule({
         (await service.repo.list((t) => t.dueDate !== null && t.dueDate >= from && t.dueDate <= to)).map((t) => ({
           key: `task:${t.id}`, date: t.dueDate!, title: t.title, icon: "tasks", path: "/tasks", done: t.status === "done", ref: { type: "task", id: t.id },
         })),
+    };
+  },
+
+  reminders: (ctx) => {
+    const service = createTasksService(ctx);
+    return {
+      groups: [{ id: "morning", label: "ملخص المهام الصباحي", description: "في الثامنة صباحاً: ما ينتظرك اليوم وما تأخر", icon: "tasks", defaultLead: 0 }],
+      items: async (date) => {
+        const r = morningSummary(await service.repo.list(), date);
+        return r ? [r] : [];
+      },
     };
   },
 

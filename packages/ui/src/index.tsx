@@ -142,9 +142,9 @@ export const Button = forwardRef<
         size === "md" && "h-10 px-4 text-sm",
         size === "sm" && "h-8 px-3 text-xs",
         size === "icon" && "size-9",
-        variant === "primary" && "bg-[image:var(--grad-accent)] font-semibold text-on-accent shadow-[0_10px_28px_-12px_rgb(238_131_80/0.8)] hover:brightness-110",
+        variant === "primary" && "bg-[image:var(--grad-accent)] font-semibold text-on-grad shadow-[0_10px_28px_-12px_rgb(238_131_80/0.8)] hover:brightness-110",
         variant === "ghost" && "text-muted hover:bg-surface-2 hover:text-ink",
-        variant === "subtle" && "border border-line bg-surface-2 text-ink hover:bg-white/[0.13]",
+        variant === "subtle" && "border border-line bg-surface-2 text-ink hover:bg-line",
         variant === "danger" && "text-danger hover:bg-danger/10",
         className,
       )}
@@ -159,7 +159,7 @@ export const Input = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputE
       <input
         ref={ref}
         className={cn(
-          "h-11 w-full rounded-xl border border-line bg-white/[0.04] px-4 text-sm text-ink",
+          "h-11 w-full rounded-xl border border-line bg-field px-4 text-sm text-ink",
           "placeholder:text-faint focus:border-accent/60 focus:outline-none focus:ring-4 focus:ring-accent/15",
           className,
         )}
@@ -173,8 +173,7 @@ export function Card({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
   return (
     <div
       className={cn(
-        "rounded-3xl border border-line bg-[linear-gradient(180deg,rgb(255_255_255/0.075),rgb(255_255_255/0.035))] p-5",
-        "shadow-[inset_0_1px_0_rgb(255_255_255/0.06),0_24px_48px_-32px_rgb(0_0_0/0.8)]",
+        "rounded-3xl border border-line bg-[image:var(--card)] p-5 shadow-[var(--card-shadow)]",
         className,
       )}
       {...props}
@@ -220,10 +219,30 @@ export function Checkbox({ checked, onChange, label }: { checked: boolean; onCha
       onClick={() => onChange(!checked)}
       className={cn(
         "grid size-5 shrink-0 place-items-center rounded-md border-[1.5px] transition-colors",
-        checked ? "border-transparent bg-[image:var(--grad-accent)] text-on-accent" : "border-faint hover:border-accent",
+        checked ? "border-transparent bg-[image:var(--grad-accent)] text-on-grad" : "border-faint hover:border-accent",
       )}
     >
       {checked && <Check className="size-3.5" strokeWidth={3} />}
+    </button>
+  );
+}
+
+/** On/off toggle. */
+export function Switch({ checked, onChange, label, className }: { checked: boolean; onChange: (v: boolean) => void; label: string; className?: string }) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={label}
+      onClick={() => onChange(!checked)}
+      className={cn(
+        "relative inline-flex h-6 w-10 shrink-0 items-center rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
+        checked ? "bg-[image:var(--grad-accent)]" : "bg-track",
+        className,
+      )}
+    >
+      <span className={cn("absolute size-5 rounded-full bg-white shadow transition-[inset-inline-start]", checked ? "start-[18px]" : "start-0.5")} />
     </button>
   );
 }
@@ -254,7 +273,7 @@ export function PageHeader({ title, subtitle, action }: { title: string; subtitl
 
 export function Tabs<T extends string>({ value, onChange, items }: { value: T; onChange: (v: T) => void; items: { value: T; label: string; count?: number }[] }) {
   return (
-    <div className="inline-flex gap-1 rounded-2xl border border-line bg-white/[0.04] p-1" role="tablist">
+    <div className="inline-flex gap-1 rounded-2xl border border-line bg-field p-1" role="tablist">
       {items.map((item) => (
         <button
           key={item.value}
@@ -263,7 +282,7 @@ export function Tabs<T extends string>({ value, onChange, items }: { value: T; o
           onClick={() => onChange(item.value)}
           className={cn(
             "flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium transition-colors",
-            value === item.value ? "bg-white/[0.14] text-ink shadow-[inset_0_1px_0_rgb(255_255_255/0.08)]" : "text-muted hover:text-ink",
+            value === item.value ? "bg-chip text-ink shadow-[var(--chip-shadow)]" : "text-muted hover:text-ink",
           )}
         >
           {item.label}
@@ -279,7 +298,7 @@ export function Tabs<T extends string>({ value, onChange, items }: { value: T; o
 /** `tile` draws in the surrounding text colour, for use on a tinted Stat. */
 export function Progress({ value, className, tone = "accent" }: { value: number; className?: string; tone?: "accent" | "warn" | "tile" }) {
   return (
-    <div className={cn("h-1.5 overflow-hidden rounded-full", tone === "tile" ? "bg-black/20" : "bg-white/[0.08]", className)} role="progressbar" aria-valuenow={Math.round(value)} aria-valuemin={0} aria-valuemax={100}>
+    <div className={cn("h-1.5 overflow-hidden rounded-full", tone === "tile" ? "bg-black/20" : "bg-track", className)} role="progressbar" aria-valuenow={Math.round(value)} aria-valuemin={0} aria-valuemax={100}>
       <div className={cn("h-full rounded-full transition-all duration-500", tone === "accent" ? "bg-[image:var(--grad-accent)]" : tone === "warn" ? "bg-warn" : "bg-current")} style={{ width: `${Math.max(0, Math.min(100, value))}%` }} />
     </div>
   );
@@ -299,7 +318,7 @@ export function Ring({ value, size = 40, stroke = 4, children }: { value: number
             <stop offset="1" stopColor="#ee8350" />
           </linearGradient>
         </defs>
-        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="rgb(255 255 255 / 0.09)" strokeWidth={stroke} />
+        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="var(--track)" strokeWidth={stroke} />
         {v > 0 && (
           <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={`url(#${CSS.escape(id)})`} strokeWidth={stroke} strokeLinecap="round" strokeDasharray={c} strokeDashoffset={c * (1 - v / 100)} className="transition-all duration-500" />
         )}
@@ -313,7 +332,7 @@ export function Ring({ value, size = 40, stroke = 4, children }: { value: number
 export type Tone = "glass" | "amber" | "violet" | "rose" | "sky";
 
 const TONE_BG: Record<Exclude<Tone, "glass">, string> = {
-  amber: "bg-[image:var(--grad-amber)] text-on-accent",
+  amber: "bg-[image:var(--grad-amber)] text-on-grad",
   violet: "bg-[image:var(--grad-violet)] text-white",
   rose: "bg-[image:var(--grad-rose)] text-white",
   sky: "bg-[image:var(--grad-sky)] text-white",
@@ -327,14 +346,14 @@ export function Stat({ label, value, delta, icon, tone = "glass", children, clas
       className={cn(
         "relative overflow-hidden rounded-3xl p-4",
         tinted
-          ? cn(TONE_BG[tone], "shadow-[inset_0_1px_0_rgb(255_255_255/0.25),0_18px_40px_-22px_rgb(0_0_0/0.9)]")
-          : "border border-line bg-[linear-gradient(180deg,rgb(255_255_255/0.075),rgb(255_255_255/0.035))]",
+          ? cn(TONE_BG[tone], "shadow-[inset_0_1px_0_rgb(255_255_255/0.25),0_18px_40px_-22px_rgb(40_15_5/0.7)]")
+          : "border border-line bg-[image:var(--card)] shadow-[var(--card-shadow)]",
         className,
       )}
     >
       {tinted && <span aria-hidden className="pointer-events-none absolute -end-10 -top-12 size-32 rounded-full bg-white/20 blur-2xl" />}
       <div className={cn("relative flex items-center gap-2 text-xs font-medium", tinted ? "opacity-90" : "text-muted")}>
-        <span className={cn("grid size-7 place-items-center rounded-full", tinted ? "bg-white/20" : "bg-white/[0.07]")}>
+        <span className={cn("grid size-7 place-items-center rounded-full", tinted ? "bg-white/20" : "bg-surface-2")}>
           <Icon name={icon} className="size-4" />
         </span>
         {label}
@@ -369,7 +388,7 @@ export const Textarea = forwardRef<HTMLTextAreaElement, TextareaHTMLAttributes<H
     <textarea
       ref={ref}
       className={cn(
-        "min-h-20 w-full resize-y rounded-xl border border-line bg-white/[0.04] px-4 py-3 text-sm leading-7 text-ink",
+        "min-h-20 w-full resize-y rounded-xl border border-line bg-field px-4 py-3 text-sm leading-7 text-ink",
         "placeholder:text-faint focus:border-accent/60 focus:outline-none focus:ring-4 focus:ring-accent/15",
         className,
       )}
@@ -401,7 +420,7 @@ export function ChoiceChips<T extends string | number>({ value, onChange, items,
           onClick={() => onChange(item.value)}
           className={cn(
             "rounded-xl border px-3 py-1.5 text-xs transition-colors",
-            value === item.value ? "border-transparent bg-[image:var(--grad-accent)] font-medium text-on-accent" : "border-line bg-white/[0.04] text-muted hover:text-ink",
+            value === item.value ? "border-transparent bg-[image:var(--grad-accent)] font-medium text-on-grad" : "border-line bg-field text-muted hover:text-ink",
           )}
         >
           {item.label}
@@ -557,8 +576,8 @@ export function LineChart({ data, height = 160, ariaLabel, min, max }: { data: C
         }}>
         <defs>
           <linearGradient id={`${gid}-a`} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0" stopColor="#f6b46c" stopOpacity="0.32" />
-            <stop offset="1" stopColor="#f6b46c" stopOpacity="0" />
+            <stop offset="0" style={{ stopColor: "var(--accent)" }} stopOpacity="0.32" />
+            <stop offset="1" style={{ stopColor: "var(--accent)" }} stopOpacity="0" />
           </linearGradient>
           <filter id={`${gid}-g`} x="-10%" y="-40%" width="120%" height="180%">
             <feGaussianBlur stdDeviation="4" result="b" />
@@ -567,7 +586,7 @@ export function LineChart({ data, height = 160, ariaLabel, min, max }: { data: C
         </defs>
         {[lo, (lo + hi) / 2, hi].map((v) => (
           <g key={v}>
-            <line x1={0} x2={w} y1={y(v)} y2={y(v)} stroke="rgb(255 255 255 / 0.07)" strokeDasharray="4 6" />
+            <line x1={0} x2={w} y1={y(v)} y2={y(v)} stroke="var(--line)" strokeDasharray="4 6" />
             <text x={w} y={y(v) - 4} textAnchor="end" fontSize={11} fill="var(--faint)">{Math.round(v)}</text>
           </g>
         ))}
@@ -575,7 +594,7 @@ export function LineChart({ data, height = 160, ariaLabel, min, max }: { data: C
         {segments.map((d) => <path key={d} d={d} fill="none" stroke="var(--accent)" strokeWidth={2.5} strokeLinejoin="round" strokeLinecap="round" filter={`url(#${CSS.escape(gid)}-g)`} />)}
         {fp && fp.value !== null && (
           <g>
-            <line x1={x(focus)} x2={x(focus)} y1={0} y2={height} stroke="rgb(255 255 255 / 0.16)" strokeDasharray="3 3" />
+            <line x1={x(focus)} x2={x(focus)} y1={0} y2={height} stroke="var(--faint)" strokeOpacity={0.5} strokeDasharray="3 3" />
             <circle cx={x(focus)} cy={y(fp.value)} r={5.5} fill="var(--accent)" stroke="var(--canvas)" strokeWidth={2.5} />
             <text x={x(focus) + (focus === 0 ? -8 : 8)} y={y(fp.value) - 10} textAnchor={focus === 0 ? "end" : "start"} fontSize={12} fontWeight={600} fill="var(--ink)">{fp.display ?? fp.value}</text>
           </g>

@@ -119,3 +119,12 @@ describe("habits service", () => {
     kernel.close();
   });
 });
+
+describe("evening nudge", () => {
+  it("lists habits still open today, and says nothing once all are done", async () => {
+    const { eveningNudge } = await import("./logic");
+    const r = eveningNudge([daily, water, weekdays], indexLogs([log("w", TODAY, 3)]), TODAY);
+    expect(r).toMatchObject({ key: `evening:${TODAY}`, at: 21 * 60, group: "evening", text: "بقيت عادتان لليوم: يومية، ماء" });
+    expect(eveningNudge([daily], indexLogs([log("d", TODAY)]), TODAY)).toBeNull();
+  });
+});

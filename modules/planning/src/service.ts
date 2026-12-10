@@ -1,4 +1,4 @@
-import { localDate, nowIso, type ModuleContext } from "@life-os/kernel";
+import { localDate, nowIso, type ModuleContext, countAr, type Reminder } from "@life-os/kernel";
 import { parseQuickAdd } from "./quick-add";
 import { TASK_ENTITY, type Priority, type Task } from "./types";
 
@@ -78,4 +78,17 @@ export function selectTasks(tasks: Task[], view: TaskView, today = localDate()):
 
 export function isOverdue(task: Task, today = localDate()): boolean {
   return task.status === "todo" && task.dueDate !== null && task.dueDate < today;
+}
+
+export const MORNING_AT = 8 * 60;
+
+/** The 08:00 summary of what is due today (nothing when the day is clear). */
+export function morningSummary(tasks: Task[], date: string): Reminder | null {
+  const open = selectTasks(tasks, "today", date);
+  if (open.length === 0) return null;
+  const overdue = open.filter((t) => isOverdue(t, date)).length;
+  const names = open.slice(0, 3).map((t) => t.title).join("، ") + (open.length > 3 ? "…" : "");
+  const count = countAr(open.length, "مهمة واحدة", "مهمتان", "مهام");
+  const late = overdue ? ` (منها ${countAr(overdue, "متأخرة واحدة", "متأخرتان", "متأخرة")})` : "";
+  return { key: `morning:${date}`, date, at: MORNING_AT, group: "morning", text: `صباح الخير — لديك اليوم ${count}${late}: ${names}`.slice(0, 300), label: "ملخص المهام", path: "/tasks" };
 }

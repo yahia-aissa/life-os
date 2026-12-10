@@ -5,6 +5,8 @@ import { nowIso, uuidv7 } from "./ids";
 import { createLinksApi, LINKS_SCHEMA, LINKS_TABLE, type Link, type LinksApi } from "./links";
 import type {
   AgendaItem,
+  Reminder,
+  ReminderGroup,
   Metric,
   AiTool,
   EntityInfo,
@@ -49,6 +51,10 @@ export interface Kernel {
   runTool<T = unknown>(name: string, input: unknown): Promise<T>;
   context(moduleId: string): ModuleContext;
   agenda(from: string, to: string): Promise<AgendaItem[]>;
+  /** Reminder groups of all modules; `key` is "<moduleId>:<group id>" (unique). */
+  reminderGroups(): (ReminderGroup & { key: string; moduleId: string })[];
+  /** All modules' reminders for a day, each tagged with its group key. */
+  reminders(date: string): Promise<(Reminder & { groupKey: string; moduleId: string })[]>;
   metrics(from: string, to: string): Promise<{ metrics: (Metric & { moduleId: string })[]; highlights: string[] }>;
   /** Same as `metrics` for many ranges, reading each module's data once. */
   metricsMany(ranges: { from: string; to: string }[]): Promise<{ metrics: (Metric & { moduleId: string })[]; highlights: string[] }[]>;
@@ -174,6 +180,7 @@ export async function createKernel(options: KernelOptions): Promise<Kernel> {
   const providers = modules.flatMap((m) => (m.entities?.(contexts.get(m.id)!) ?? []).map((p) => ({ ...p, moduleId: m.id })));
   const metricProviders = modules.flatMap((m) => (m.metrics ? [{ moduleId: m.id, p: m.metrics(contexts.get(m.id)!) }] : []));
   const agendas = modules.flatMap((m) => (m.agenda ? [m.agenda(contexts.get(m.id)!)] : []));
+  const reminderProviders = modules.flatMap((m) => (m.reminders ? [{ moduleId: m.id, p: m.reminders(contexts.get(m.id)!) }] : []));
   const providerByType = new Map(providers.map((p) => [p.type, p]));
 
   const withId = <T,>(m: ModuleManifest, items: T[] | undefined) =>
@@ -239,6 +246,19 @@ export async function createKernel(options: KernelOptions): Promise<Kernel> {
         return [] as AgendaItem[];
       })));
       return all.flat().sort((a, b) => a.date.localeCompare(b.date) || (a.start ?? -1) - (b.start ?? -1));
+    },
+    reminderGroups: () =>
+      reminderProviders.flatMap(({ moduleId, p }) => p.groups.map((g) => ({ ...g, moduleId, key: `${moduleId}:${g.id}` }))),
+    async reminders(date) {
+      const all = await Promise.all(reminderProviders.map(async ({ moduleId, p }) => {
+        try {
+          return (await p.items(date)).map((r) => ({ ...r, moduleId, groupKey: `${moduleId}:${r.group}` }));
+        } catch (error) {
+          console.error(`[reminders] ${moduleId} failed`, error);
+          return [];
+        }
+      }));
+      return all.flat().sort((a, b) => a.at - b.at);
     },
     entities: {
       providers: () => providers,

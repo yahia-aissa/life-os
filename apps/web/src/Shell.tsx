@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { useMirrorStatus } from "./cloudMirror";
 import { CommandPalette } from "./CommandPalette";
 import { useDesktopInstall } from "./desktop";
+import { dismissToast, requestOsPermission, useOsStatus, useReminderPrefs, useToasts } from "./notifications";
 
 function useNavItems() {
   const kernel = useKernel();
@@ -14,8 +15,8 @@ function useNavItems() {
   ];
 }
 
-const NAV_LINK = "flex items-center gap-3 rounded-2xl px-3 py-2.5 text-[13.5px] text-muted transition-colors hover:bg-white/[0.06] hover:text-ink";
-const NAV_ACTIVE = "!bg-[image:var(--grad-accent)] !text-on-accent font-semibold shadow-[0_10px_28px_-12px_rgb(238_131_80/0.85)]";
+const NAV_LINK = "flex items-center gap-3 rounded-2xl px-3 py-2.5 text-[13.5px] text-muted transition-colors hover:bg-surface-2 hover:text-ink";
+const NAV_ACTIVE = "!bg-[image:var(--grad-accent)] !text-on-grad font-semibold shadow-[0_10px_28px_-12px_rgb(238_131_80/0.85)]";
 
 /** Items shown in the phone's bottom bar (the rest live under "المزيد"). */
 const MOBILE_PRIMARY = ["/", "/tasks", "/habits", "/journal"];
@@ -42,9 +43,9 @@ export function Shell() {
   return (
     <div className="flex min-h-dvh">
       {/* Sidebar — sits on the start (right) side in RTL */}
-      <aside className="sticky top-0 hidden h-dvh w-64 shrink-0 flex-col border-e border-white/[0.06] bg-[rgb(12_9_16/0.55)] px-4 py-6 backdrop-blur-2xl md:flex">
+      <aside className="sticky top-0 hidden h-dvh w-64 shrink-0 flex-col border-e border-line bg-[var(--sidebar)] px-4 py-6 backdrop-blur-2xl md:flex">
         <div className="mb-7 flex items-center gap-3 px-1">
-          <div className="grid size-10 place-items-center rounded-2xl bg-[image:var(--grad-accent)] text-on-accent shadow-[0_10px_30px_-10px_rgb(238_131_80/0.9)]">
+          <div className="grid size-10 place-items-center rounded-2xl bg-[image:var(--grad-accent)] text-on-grad shadow-[0_10px_30px_-10px_rgb(238_131_80/0.9)]">
             <Icon name="sparkles" className="size-5" />
           </div>
           <div>
@@ -52,7 +53,7 @@ export function Shell() {
             <p className="text-[11px] text-faint">Life OS</p>
           </div>
         </div>
-        <button type="button" onClick={() => setPalette(true)} className="mb-5 flex h-10 items-center gap-2 rounded-2xl border border-line bg-white/[0.04] px-3 text-xs text-faint transition-colors hover:border-accent/40">
+        <button type="button" onClick={() => setPalette(true)} className="mb-5 flex h-10 items-center gap-2 rounded-2xl border border-line bg-field px-3 text-xs text-faint transition-colors hover:border-accent/40">
           <Icon name="search" className="size-4" />
           <span className="flex-1 text-start">بحث أو انتقال…</span>
           <kbd className="rounded bg-surface-2 px-1.5 text-[10px]">Ctrl K</kbd>
@@ -71,7 +72,10 @@ export function Shell() {
             </Link>
           ))}
         </nav>
-        <DesktopInstall />
+        <div className="mt-auto space-y-2 pb-2 pt-4">
+          <NotificationNudge />
+          <DesktopInstall />
+        </div>
         <Link
           to="/settings"
           className={NAV_LINK}
@@ -126,6 +130,7 @@ export function Shell() {
         </div>
       )}
       <CommandPalette open={palette} onClose={() => setPalette(false)} />
+      <Toasts />
     </div>
   );
 }
@@ -147,7 +152,7 @@ function DesktopInstall() {
   const { state, install, open, canOpen } = useDesktopInstall();
   if (state === "available") {
     return (
-      <button type="button" onClick={install} className="mt-auto mb-2 flex items-center gap-3 rounded-xl border border-accent/30 bg-accent/5 px-3 py-2.5 text-start text-sm text-accent transition-colors hover:bg-accent/10">
+      <button type="button" onClick={install} className="flex w-full items-center gap-3 rounded-2xl border border-accent/30 bg-accent/5 px-3 py-2.5 text-start text-sm text-accent transition-colors hover:bg-accent/10">
         <Icon name="download" />
         <span><b className="block text-[13px]">ثبّت كتطبيق</b><span className="text-[11px] opacity-80">نافذة وأيقونة خاصة على سطح المكتب</span></span>
       </button>
@@ -155,11 +160,46 @@ function DesktopInstall() {
   }
   if (state === "installed" && canOpen) {
     return (
-      <button type="button" onClick={open} className="mt-auto mb-2 flex items-center gap-3 rounded-xl px-3 py-2 text-start text-sm text-accent hover:bg-accent/10">
+      <button type="button" onClick={open} className="flex w-full items-center gap-3 rounded-2xl px-3 py-2 text-start text-sm text-accent hover:bg-accent/10">
         <Icon name="arrow-out" />
         فتح تطبيق سطح المكتب
       </button>
     );
   }
-  return <span className="mt-auto" />;
+  return null;
+}
+
+/** Reminders that arrive while the app is open and system notifications aren't allowed. */
+function Toasts() {
+  const toasts = useToasts();
+  if (toasts.length === 0) return null;
+  return (
+    <div className="pointer-events-none fixed inset-x-3 bottom-28 z-40 flex flex-col items-end gap-2 md:inset-x-auto md:bottom-6 md:end-6 md:w-96" aria-live="polite">
+      {toasts.map((t) => (
+        <div key={t.id} role="status" className="glass pointer-events-auto flex w-full items-start gap-3 rounded-2xl border border-line p-3.5 shadow-[0_24px_60px_-20px_rgb(0_0_0/0.7)]">
+          <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-[image:var(--grad-accent)] text-on-grad"><Icon name="bell" className="size-[18px]" /></span>
+          <p className="min-w-0 flex-1 pt-1.5 text-sm leading-relaxed">{t.text}</p>
+          <div className="flex shrink-0 items-center gap-1">
+            {t.path && (
+              <Link to={t.path} onClick={() => dismissToast(t.id)} className="rounded-lg px-2 py-1 text-xs font-medium text-accent hover:bg-surface-2">فتح</Link>
+            )}
+            <button type="button" onClick={() => dismissToast(t.id)} aria-label="إغلاق التذكير" className="grid size-7 place-items-center rounded-lg text-muted hover:bg-surface-2 hover:text-ink"><Icon name="close" className="size-4" /></button>
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** In the desktop app, after an update the system asks again: offer the one click here. */
+function NotificationNudge() {
+  const os = useOsStatus();
+  const [prefs] = useReminderPrefs();
+  if (!prefs.enabled || os?.channel !== "desktop" || os.state !== "prompt") return null;
+  return (
+    <button type="button" onClick={() => void requestOsPermission()} className="flex w-full items-center gap-3 rounded-2xl border border-accent/30 bg-accent/10 px-3 py-2.5 text-start text-sm text-accent transition-colors hover:bg-accent/15">
+      <Icon name="bell" />
+      <span><b className="block text-[13px]">فعّل إشعارات التذكير</b><span className="text-[11px] opacity-80">للصلاة والمواعيد وملخص المهام</span></span>
+    </button>
+  );
 }

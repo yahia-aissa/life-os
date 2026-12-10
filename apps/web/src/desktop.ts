@@ -9,7 +9,7 @@ import { useCapability } from "./platform";
  */
 type InstallState = "available" | "installed" | "unavailable";
 
-interface DesktopApi {
+export interface DesktopApi {
   install: {
     state(): Promise<InstallState>;
     request(): Promise<"installed" | "cancelled" | "unavailable" | "failed">;
@@ -21,7 +21,15 @@ interface DesktopApi {
     getOptions(): Promise<{ options: Record<string, unknown> }>;
   };
   app?: { dock: { setIcon(pngDataUrl: string): Promise<unknown> } };
+  permissions?: {
+    state(name: "notifications"): Promise<DesktopPermissionState>;
+    request(names: "notifications"[]): Promise<Record<string, DesktopPermissionState>>;
+    manage(): Promise<void>;
+  };
+  notification?: { show(options: { body: string }): Promise<void> };
 }
+
+export type DesktopPermissionState = "granted" | "prompt" | "denied" | "unavailable";
 
 let desktopPromise: Promise<DesktopApi | null> | null = null;
 export const getDesktop = () => (desktopPromise ??= useCapability<DesktopApi>("desktop"));

@@ -8,3 +8,4 @@ export * from "./module";
 export * from "./repository";
 export * from "./backup";
 export * from "./areas";
+export * from "./reminders";

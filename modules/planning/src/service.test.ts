@@ -66,3 +66,16 @@ describe("selectTasks", () => {
     expect(selectTasks([...tasks], "done", "2026-12-09").map((t) => t.id)).toEqual(["4"]);
   });
 });
+
+describe("morning summary", () => {
+  const t = (id: string, dueDate: string | null, status: "todo" | "done" = "todo") => ({
+    id, title: id, status, priority: 3 as const, dueDate, completedAt: null, tags: [], createdAt: "", updatedAt: "", deletedAt: null,
+  });
+  it("counts today's and overdue tasks in natural Arabic", async () => {
+    const { morningSummary } = await import("./service");
+    const r = morningSummary([t("أ", "2026-12-10"), t("ب", "2026-12-08"), t("ج", "2026-12-12"), t("د", "2026-12-10", "done")], "2026-12-10");
+    expect(r?.text).toBe("صباح الخير — لديك اليوم مهمتان (منها متأخرة واحدة): ب، أ");
+    expect(r?.at).toBe(480);
+    expect(morningSummary([t("ج", "2026-12-12")], "2026-12-10")).toBeNull();
+  });
+});

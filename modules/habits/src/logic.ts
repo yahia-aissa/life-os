@@ -1,4 +1,4 @@
-import { addDays, localDate, startOfWeek, WEEKDAY_NAMES, weekdayOf } from "@life-os/kernel";
+import { addDays, localDate, startOfWeek, WEEKDAY_NAMES, weekdayOf, countAr, type Reminder } from "@life-os/kernel";
 import type { Habit, HabitLog } from "./types";
 
 /**
@@ -152,3 +152,13 @@ export function weakestWeekday(habits: Habit[], idx: LogIndex, today: string, we
   return rated.reduce((a, b) => (b.rate < a.rate ? b : a));
 }
 
+export const EVENING_AT = 21 * 60;
+
+/** The 21:00 nudge listing habits still open today (nothing when all are done). */
+export function eveningNudge(habits: Habit[], idx: LogIndex, date: string): Reminder | null {
+  const open = habits.filter((h) => isDue(h, idx, date) && !isDoneOn(h, idx, date));
+  if (open.length === 0) return null;
+  const names = open.slice(0, 3).map((h) => h.name).join("، ") + (open.length > 3 ? "…" : "");
+  const count = countAr(open.length, "عادة واحدة", "عادتان", "عادات");
+  return { key: `evening:${date}`, date, at: EVENING_AT, group: "evening", text: `بقيت ${count} لليوم: ${names}`.slice(0, 300), label: "عادات اليوم", path: "/habits" };
+}

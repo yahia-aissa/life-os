@@ -154,6 +154,46 @@ export function metricsProvider<D>(load: () => Promise<D>, compute: (data: D, fr
   };
 }
 
+/**
+ * A timed nudge for one day, e.g. a prayer time or an appointment. The app
+ * decides whether and how to deliver it (system notification or in-app),
+ * applying the person's per-group settings (on/off, minutes before).
+ */
+export interface Reminder {
+  /** unique per occurrence and stable across reloads, e.g. "prayer:asr:2026-12-10" */
+  key: string;
+  /** local day, YYYY-MM-DD */
+  date: string;
+  /** minutes since local midnight */
+  at: number;
+  /** id of one of this provider's groups */
+  group: string;
+  /** what to say at the time itself ("حان وقت صلاة العصر") — plain text, ≤ 300 chars */
+  text: string;
+  /** short name used when it is announced early ("صلاة العصر" → "صلاة العصر بعد 10 دقائق") */
+  label: string;
+  /** where tapping/clicking should take the person */
+  path?: string;
+}
+
+export interface ReminderGroup {
+  id: string;
+  label: string;
+  description?: string;
+  icon: string;
+  /** minutes before `at` that the reminder fires by default */
+  defaultLead: number;
+  /** lead choices offered in settings (omit for "at the time only") */
+  leads?: number[];
+  /** on unless the person turns it off (default true) */
+  defaultOn?: boolean;
+}
+
+export interface ReminderProvider {
+  groups: ReminderGroup[];
+  items(date: string): Promise<Reminder[]>;
+}
+
 export interface ModuleContext {
   moduleId: string;
   events: EventBus;
@@ -190,6 +230,8 @@ export interface ModuleManifest {
   metrics?: (ctx: ModuleContext) => MetricsProvider;
   /** Day-bound items this module contributes to calendar views. */
   agenda?: (ctx: ModuleContext) => AgendaProvider;
+  /** Timed nudges (prayer times, appointments, daily summaries) the app can notify about. */
+  reminders?: (ctx: ModuleContext) => ReminderProvider;
   /** Item types this module exposes to linking, global search and the AI. */
   entities?: (ctx: ModuleContext) => EntityProvider[];
   /** Tools the AI assistant can use in this module. */

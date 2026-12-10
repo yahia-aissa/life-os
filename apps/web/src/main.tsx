@@ -12,8 +12,11 @@ import { createRoot } from "react-dom/client";
 import { startCloudMirror } from "./cloudMirror";
 import { setupDesktopWindow } from "./desktop";
 import { installedModules } from "./modules";
+import { HOSTED } from "./platform";
+import { startReminders } from "./notifications";
 import { Shell } from "./Shell";
 import "./styles.css";
+import { applyTheme } from "./theme";
 import { SettingsPage } from "./SettingsPage";
 import { TodayPage } from "./TodayPage";
 
@@ -39,8 +42,6 @@ function buildRouter(kernel: Kernel) {
   });
 }
 
-/** Built with `pnpm build:hosted` for publishing as a claude.ai page. */
-export const HOSTED = import.meta.env.MODE === "hosted";
 
 function navigationFor(router: ReturnType<typeof buildRouter>): Navigation {
   const href = () => `${router.history.location.pathname}${router.history.location.search}`;
@@ -52,6 +53,8 @@ function navigationFor(router: ReturnType<typeof buildRouter>): Navigation {
   };
 }
 
+applyTheme();
+
 async function boot() {
   const root = createRoot(document.getElementById("root")!);
   try {
@@ -61,9 +64,11 @@ async function boot() {
       void startCloudMirror(kernel);
       void setupDesktopWindow();
     }
+    const navigation = navigationFor(router);
+    startReminders(kernel, navigation.navigate);
     root.render(
       <StrictMode>
-        <KernelProvider kernel={kernel} navigation={navigationFor(router)}>
+        <KernelProvider kernel={kernel} navigation={navigation}>
           <RouterProvider router={router} />
         </KernelProvider>
       </StrictMode>,

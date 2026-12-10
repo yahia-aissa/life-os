@@ -1,6 +1,7 @@
-import { formatArabicDate, localDate } from "@life-os/kernel";
+import { formatArabicDate, localDate, minutesAr } from "@life-os/kernel";
 import { AppLink, useKernel, useLiveQuery } from "@life-os/kernel/react";
-import { cn, Progress, Stat, type Tone } from "@life-os/ui";
+import { cn, Icon, Progress, Stat, type Tone } from "@life-os/ui";
+import { useEffect, useState } from "react";
 
 function greeting(hour: number) {
   if (hour < 5) return "ليلة هادئة";
@@ -47,6 +48,39 @@ function Tile({ to, tone, icon, label, value, note, progress }: { to: string; to
   );
 }
 
+/** "بعد ساعة و20 دقيقة" */
+function inAr(minutes: number): string {
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  if (h === 0) return minutesAr(m);
+  const hours = h === 1 ? "ساعة" : h === 2 ? "ساعتين" : h <= 10 ? `${h} ساعات` : `${h} ساعة`;
+  return m ? `${hours} و${minutesAr(m)}` : hours;
+}
+
+/** The next prayer today, from the calendar's reminders (absent when prayer times are off). */
+function NextPrayer() {
+  const kernel = useKernel();
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const t = setInterval(() => setNow(new Date()), 30_000);
+    return () => clearInterval(t);
+  }, []);
+  const today = localDate(now);
+  const list = useLiveQuery(() => kernel.reminders(today), [kernel, today]);
+  const minutes = now.getHours() * 60 + now.getMinutes();
+  const next = list?.find((r) => r.groupKey === "calendar:prayer" && r.at > minutes);
+  if (!next) return null;
+  const time = `${String(Math.floor(next.at / 60)).padStart(2, "0")}:${String(next.at % 60).padStart(2, "0")}`;
+  return (
+    <p className="mt-4 inline-flex items-center gap-2 rounded-full border border-line bg-surface px-3.5 py-1.5 text-xs text-muted">
+      <Icon name="moon" className="size-4 text-accent" />
+      <span className="font-medium text-ink">{next.label}</span>
+      <bdi dir="ltr" className="text-ink">{time}</bdi>
+      <span>— بعد {inAr(next.at - minutes)}</span>
+    </p>
+  );
+}
+
 export function TodayPage() {
   const kernel = useKernel();
   const widgets = kernel.widgets("today");
@@ -60,6 +94,7 @@ export function TodayPage() {
         <p className="text-xs text-faint">{formatArabicDate(now, { hijri: true })}</p>
         <h1 className="mt-2 font-display text-[34px] font-semibold leading-tight md:text-[42px]">{greeting(now.getHours())}</h1>
         <p className="mt-1 text-sm text-muted">هذا ما ينتظرك اليوم.</p>
+        <NextPrayer />
       </header>
 
       <section aria-label="ملخص اليوم" className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
