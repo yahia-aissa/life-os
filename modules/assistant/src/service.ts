@@ -1,6 +1,6 @@
 import { localDate, type AiTool, type ModuleContext } from "@life-os/kernel";
 import { buildSystemPrompt, runAgentTurn, runSampleTurn, trimHistory } from "./agent";
-import { AiError, costOf, directAnthropic, hostedSample, type CallModel, type ModelUsage, type SampleFn } from "./provider";
+import { AiError, costOf, directAnthropic, hostedSample, isSampleError, sampleErrorToAi, type CallModel, type ModelUsage, type SampleFn } from "./provider";
 import type { AiAction, AssistantSettings, ChatMessage, Conversation, MemoryItem, UsageRecord } from "./types";
 
 export const DEFAULT_SETTINGS: AssistantSettings = { id: "settings", apiKey: "", chatModel: "claude-sonnet-5-5", quickModel: "claude-haiku-5-5", monthlyCap: 10 };
@@ -108,7 +108,13 @@ export function createAssistantService(
       if (!review) throw new Error("review not found");
       const previous = reviews.filter((r) => r.id !== reviewId).slice(0, 2);
       const coach = "أنت مدرب شخصي حكيم. اقرأ مراجعة المستخدم وأرقامها واكتب بالعربية 3 إلى 5 جمل: ما الذي يسير جيداً، النمط الذي يحتاج انتباهاً، واقتراح عملي واحد أو اثنان للفترة القادمة. لا تكرر الأرقام كلها، ولا تستخدم عناوين.";
-      if (sample) return (await sample(`${coach}\n\n${JSON.stringify({ review, previous })}`, { modelTier: "default", cache: false })).text.trim();
+      if (sample) {
+        try {
+          return (await sample(`${coach}\n\n${JSON.stringify({ review, previous })}`, { modelTier: "default", cache: false })).text.trim();
+        } catch (error) {
+          throw isSampleError(error) ? sampleErrorToAi(error) : error;
+        }
+      }
       const res = await modelFor(settings)({
         model: settings.chatModel,
         system: coach,

@@ -1,7 +1,7 @@
 import { useKernel, useLiveQuery, useModuleContext, useNavigateTo, useQueryParam } from "@life-os/kernel/react";
 import { Badge, Button, Card, cn, Field, Icon, Input, Select } from "@life-os/ui";
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { AiError } from "./provider";
+import { AiError, errorText } from "./provider";
 import { createAssistantService } from "./service";
 import { MODELS, MODULE_ID, type AiAction, type ChatMessage } from "./types";
 
@@ -70,7 +70,7 @@ export function AssistantPage() {
       const r = await service.send(conversationId, value.trim(), kernel.aiTools(), names);
       setConversationId(r.conversationId);
     } catch (e) {
-      setError({ message: e instanceof Error ? e.message : String(e), kind: e instanceof AiError ? e.kind : undefined });
+      setError({ message: errorText(e), kind: e instanceof AiError ? e.kind : undefined });
       setText(value);
       if (e instanceof AiError && (e.kind === "no-key" || e.kind === "auth")) setShowSettings(true);
     } finally {

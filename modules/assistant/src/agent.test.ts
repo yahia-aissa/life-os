@@ -122,4 +122,40 @@ describe("hosted sample turn", () => {
     expect(msgs[0]!.content.startsWith("SYSTEM")).toBe(true);
     expect(msgs[0]!.content).toContain("سؤال بلا رد\n\nخطط يومي");
   });
+
+  it("offers no more tools than the view allows, picking the ones the request is about", async () => {
+    const { runSampleTurn, pickTools } = await import("./agent");
+    const many = Array.from({ length: 20 }, (_, i) => ({ ...listTasks, name: `tool_${i}`, description: i === 19 ? "يضيف كتاباً إلى قائمة القراءة" : `أداة رقم ${i}` }));
+    let offered: string[] = [];
+    const sample = Object.assign(
+      vi.fn(async (_input: unknown, opts?: { tools?: { name: string }[] }) => { offered = opts!.tools!.map((t) => t.name); return { text: "تم" }; }),
+      { limits: async () => ({ tools: { maxCount: 16 } }) },
+    );
+    await runSampleTurn([], "أضف كتاب العادات الذرية إلى القراءة", { sample: sample as never, system: "S", tools: many, propose: vi.fn() });
+    expect(offered).toHaveLength(16);
+    expect(offered).toContain("tool_19");
+    expect(pickTools(many, "x", 100)).toHaveLength(20);
+  });
+
+  it("answers without tools where the view runs none", async () => {
+    const { runSampleTurn } = await import("./agent");
+    let opts: { tools?: unknown[] } | undefined;
+    const sample = Object.assign(vi.fn(async (_i: unknown, o?: { tools?: unknown[] }) => { opts = o; return { text: "جواب" }; }), { limits: async () => ({}) });
+    const r = await runSampleTurn([], "ما مهامي؟", { sample: sample as never, system: "S", tools: [listTasks], propose: vi.fn() });
+    expect(opts?.tools).toBeUndefined();
+    expect(r.text).toBe("جواب");
+  });
+
+  it("turns the platform's plain-object failures into readable Arabic errors", async () => {
+    const { runSampleTurn } = await import("./agent");
+    const { AiError, errorText } = await import("./provider");
+    const fail = (code: string, reason?: string) => Object.assign(vi.fn(async () => { throw { code, message: "x", reason }; }), { limits: async () => ({ tools: { maxCount: 16 } }) });
+    await expect(runSampleTurn([], "مرحبا", { sample: fail("rate_limited", "usage_limit") as never, system: "S", tools: [listTasks], propose: vi.fn() }))
+      .rejects.toThrow(/حد استخدامك/);
+    await expect(runSampleTurn([], "مرحبا", { sample: fail("invalid_request") as never, system: "S", tools: [listTasks], propose: vi.fn() }))
+      .rejects.toBeInstanceOf(AiError);
+    expect(errorText({ code: "not_granted", message: "x" })).toMatch(/سماح/);
+    expect(errorText({ code: "weird_new_code" })).toContain("weird_new_code");
+    expect(errorText({ message: "plain" })).toBe("plain");
+  });
 });

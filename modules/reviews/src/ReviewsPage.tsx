@@ -119,6 +119,7 @@ function ReviewWizard({ review, onClose }: { review: Review; onClose: () => void
   const [asTasks, setAsTasks] = useState(true);
   const hasAi = kernel.aiTools().some((t) => t.name === "assistant_review_insight");
   const [aiLoading, setAiLoading] = useState(false);
+  const [aiError, setAiError] = useState<string | null>(null);
 
   const go = (s: number) => { setStep(s); void service.update(review.id, { step: Math.min(s, 3) }); };
   const finish = async () => {
@@ -133,9 +134,12 @@ function ReviewWizard({ review, onClose }: { review: Review; onClose: () => void
   };
   const askAi = async () => {
     setAiLoading(true);
+    setAiError(null);
     try {
       const text = await kernel.runTool<string>("assistant_review_insight", { reviewId: review.id });
       await service.update(review.id, { aiSummary: text });
+    } catch (error) {
+      setAiError(error instanceof Error ? error.message : "تعذّرت قراءة المساعد الآن. أعد المحاولة بعد قليل.");
     } finally {
       setAiLoading(false);
     }
@@ -246,6 +250,7 @@ function ReviewWizard({ review, onClose }: { review: Review; onClose: () => void
               <>
                 <p className="mb-3 text-xs leading-relaxed text-muted">يقرأ المساعد أرقامك وإجاباتك ويقترح ملاحظات وخطوات.</p>
                 <Button size="sm" onClick={askAi} disabled={aiLoading}>{aiLoading ? "يحلل…" : "اطلب قراءة المساعد"}</Button>
+                {aiError && <p role="alert" className="mt-3 text-xs leading-relaxed text-danger">{aiError}</p>}
               </>
             ) : (
               <p className="text-xs leading-relaxed text-muted">فعّل المساعد الذكي من الإعدادات ليحلل مراجعتك ويقترح الخطوات.</p>

@@ -1,6 +1,6 @@
-import { formatArabicDate, type AiTool } from "@life-os/kernel";
+import { formatArabicDate, normalizeArabic, type AiTool } from "@life-os/kernel";
 import { zodToJsonSchema } from "zod-to-json-schema";
-import type { CallModel, ModelUsage, SampleFn } from "./provider";
+import { isSampleError, sampleErrorToAi, type CallModel, type ModelUsage, type SampleFn } from "./provider";
 import type { ApiMessage, ContentBlock } from "./types";
 
 /** Tools that belong to the assistant itself and must not be offered to the model. */
@@ -136,8 +136,11 @@ export async function runSampleTurn(
 ): Promise<TurnResult> {
   const actionIds: string[] = [];
   const schemas = new Map(toolSchemas(deps.tools).map((s) => [s.name, s]));
-  const tools = deps.tools
-    .filter((t) => schemas.has(t.name))
+  // the hosted view caps how many page tools one call may offer (16 today), or offers none
+  const limits = await deps.sample.limits?.().catch(() => null);
+  const maxTools = limits ? (limits.tools?.maxCount ?? 0) : Infinity;
+  const offered = pickTools(deps.tools.filter((t) => schemas.has(t.name)), userText, maxTools);
+  const tools = offered
     .map((t) => ({
       name: t.name,
       description: schemas.get(t.name)!.description,
@@ -163,7 +166,41 @@ export async function runSampleTurn(
     else if (messages.length || m.role === "user") messages.push({ ...m });
   }
   messages[0] = { ...messages[0]!, content: `${deps.system}\n\n---\n\n${messages[0]!.content}` };
-  const res = await deps.sample(messages, { tools, modelTier: "default", cache: false });
+  if (tools.length === 0 && deps.tools.length > 0) {
+    messages[0]!.content += "\n\n[ملاحظة: لا تتوفر لك أدوات في هذه النافذة؛ أجب من المعلومات المتاحة فقط ولا تدّعِ أنك نفّذت شيئاً.]";
+  }
+  let res: { text: string };
+  try {
+    res = await deps.sample(messages, tools.length ? { tools, modelTier: "default", cache: false } : { modelTier: "default", cache: false });
+  } catch (error) {
+    if (isSampleError(error)) {
+      console.warn("[assistant] sample failed", error.code, error.message);
+      throw sampleErrorToAi(error);
+    }
+    throw error;
+  }
   const text = res.text.trim();
   return { api: [{ role: "user", content: userText }, { role: "assistant", content: text }], text, actionIds };
+}
+
+/**
+ * Keep at most `max` tools, the ones that best match the request: a tool
+ * scores by words it shares with the message (name or description), ties
+ * keep the modules' order. Read-only tools outrank changes on a tie.
+ */
+export function pickTools(tools: AiTool[], userText: string, max: number): AiTool[] {
+  if (tools.length <= max) return tools;
+  const words = (s: string) => new Set(normalizeArabic(s).split(/[^\p{L}\p{N}]+/u).filter((w) => w.length >= 3).map((w) => w.replace(/^ال/, "").slice(0, 5)));
+  const asked = words(userText);
+  const scored = tools.map((t, i) => {
+    const own = words(`${t.name.replace(/_/g, " ")} ${t.description}`);
+    let hits = 0;
+    for (const w of own) if (asked.has(w)) hits++;
+    return { t, i, score: hits * 2 + (t.mutates ? 0 : 1) };
+  });
+  return scored
+    .sort((a, b) => b.score - a.score || a.i - b.i)
+    .slice(0, Math.max(0, max))
+    .sort((a, b) => a.i - b.i)
+    .map((x) => x.t);
 }

@@ -98,10 +98,56 @@ export interface SampleTool {
   execute(input: unknown): Promise<unknown>;
 }
 
-export type SampleFn = (
+export type SampleFn = ((
   input: string | { role: "user" | "assistant"; content: string }[],
   opts?: { tools?: SampleTool[]; modelTier?: "quick" | "default" | "complex"; cache?: boolean },
-) => Promise<{ text: string; truncated?: boolean }>;
+) => Promise<{ text: string; truncated?: boolean }>) & {
+  /** what this view allows: `tools` is absent where page tools can't run */
+  limits?: () => Promise<{ tools?: { maxCount: number } }>;
+};
+
+/** The platform's failure shape: a plain object, not an Error (String(e) gives "[object Object]"). */
+export interface SampleError { code: string; message?: string; text?: string; reason?: string }
+
+export function isSampleError(e: unknown): e is SampleError {
+  return typeof e === "object" && e !== null && !(e instanceof Error) && typeof (e as SampleError).code === "string";
+}
+
+/** Arabic wording for each failure code of the hosted Claude. */
+export function sampleErrorToAi(e: SampleError): AiError {
+  switch (e.code) {
+    case "not_granted":
+      return new AiError("لم يُسمح لهذا التطبيق باستخدام Claude. أعد تحميل الصفحة واضغط «سماح» عندما يُطلب منك، أو أضف مفتاح API من إعدادات المساعد.", "auth");
+    case "sampling_disabled":
+    case "capability_disabled":
+    case "not_declared":
+      return new AiError("المساعد غير متاح لحسابك في هذه النافذة حالياً.", "auth");
+    case "session_expired":
+      return new AiError("انتهت جلستك في Claude. سجّل الدخول من جديد ثم أعد المحاولة.", "auth");
+    case "rate_limited":
+      return new AiError(e.reason === "usage_limit" ? "بلغتَ حد استخدامك في Claude لهذه الفترة. حاول لاحقاً." : "طلبات كثيرة في وقت قصير. انتظر دقيقة ثم أعد المحاولة.", "api");
+    case "refused":
+      return new AiError("لم يُجب Claude عن هذا الطلب. جرّب صياغة أخرى.", "api");
+    case "empty_completion":
+      return new AiError("لم يصل رد هذه المرة. جرّب سؤالاً أقصر أو أبسط.", "api");
+    case "prompt_too_large":
+      return new AiError("المحادثة أطول من اللازم. ابدأ محادثة جديدة.", "api");
+    case "cancelled":
+      return new AiError("أُلغي الطلب.", "api");
+    case "upstream_error":
+      return new AiError("تعذّر الوصول إلى Claude الآن. أعد المحاولة بعد قليل.", "network");
+    default:
+      return new AiError(`تعذّر تنفيذ طلب المساعد (الرمز: ${e.code}). أخبرني بهذا الرمز إن تكرر.`, "api");
+  }
+}
+
+/** Readable text for any thrown value. */
+export function errorText(e: unknown): string {
+  if (e instanceof Error) return e.message;
+  if (isSampleError(e)) return sampleErrorToAi(e).message;
+  if (typeof e === "object" && e !== null && typeof (e as { message?: unknown }).message === "string") return (e as { message: string }).message;
+  return String(e);
+}
 
 let samplePromise: Promise<SampleFn | null> | null = null;
 
