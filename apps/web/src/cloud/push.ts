@@ -1,4 +1,4 @@
-import { addDays, fireTime, groupSetting, localDate, reminderMessage, type Kernel, type ReminderPrefs } from "@life-os/kernel";
+import { addDays, fireTime, groupSetting, inQuietHours, localDate, reminderMessage, type Kernel, type ReminderPrefs } from "@life-os/kernel";
 import { supabase, watchAccount, type Account } from "./client";
 import { VAPID_PUBLIC_KEY } from "./config";
 
@@ -89,7 +89,7 @@ export async function buildSchedule(kernel: Kernel, prefs: ReminderPrefs, now = 
       const { on, lead } = groupSetting(prefs, g);
       if (!on) continue;
       const at = fireTime(r, lead);
-      if (at <= now) continue;
+      if (at <= now || inQuietHours(prefs, at)) continue;
       out.push({ key: r.key, fire_at: at.toISOString(), body: reminderMessage(r, lead), path: r.path ?? "/" });
     }
   }

@@ -4,7 +4,7 @@ import { ancestors, signals } from "./engine";
 import { FocusGoalsWidget } from "./FocusGoalsWidget";
 import { GoalsPage } from "./GoalsPage";
 import { ProjectsPage } from "./ProjectsPage";
-import { currentPeriod, resolvePeriod } from "./periods";
+import { currentPeriod, periodId, resolvePeriod } from "./periods";
 import { createGoalsService, goalsAreaItems, isOpen } from "./service";
 import { GOAL_ENTITY, GOAL_STATUS_LABEL, LEVEL_LABEL, MEASURE_LABEL, MODULE_ID, PROJECT_ENTITY, type Goal } from "./types";
 
@@ -151,6 +151,41 @@ export const goalsModule = defineModule({
       };
     };
     return [
+      {
+        name: "goals_periods",
+        description: "الفترات التخطيطية: المواسم المخصصة (رمضان، فصل دراسي…) والفترات التقويمية الحالية، بتواريخ البداية والنهاية",
+        mutates: false,
+        input: z.object({}),
+        execute: async () => {
+          const rows = await service.periodRows();
+          const seasons = rows.filter((r) => r.kind === "season" && !r.archivedAt).map((r) => ({ id: r.id, kind: "season", label: r.name, start: r.start, end: r.end, focus: r.focusText, priorities: r.priorities }));
+          const calendar = (["year", "quarter", "month", "week"] as const).map((k) => resolvePeriod(currentPeriod(k), rows)!).map((p) => ({ id: p.id, kind: p.kind, label: p.label, start: p.start, end: p.end }));
+          return { seasons, current: calendar };
+        },
+      },
+      {
+        name: "goals_week",
+        description: "ما يخص أسبوعاً من الأهداف: أهداف التركيز، الأهداف الأسبوعية، المشاريع النشطة، الأولويات، والأهداف المستحقة خلاله",
+        mutates: false,
+        input: z.object({ from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/) }),
+        execute: async (input) => {
+          const { from, to } = input as { from: string; to: string };
+          const d = await describe();
+          const weekId = periodId("week", from);
+          const monthId = periodId("month", from);
+          const focusIds = [...(await service.focusList(weekId)), ...(await service.focusList(monthId))].map((f) => f.goalId);
+          const live = d.goals.filter(isOpen);
+          const row = d.rows.find((r) => r.id === weekId);
+          return {
+            focus: [...new Set(focusIds)].map((id) => live.find((g) => g.id === id)).filter((g): g is Goal => !!g).map((g) => brief(g, d)),
+            weekly: live.filter((g) => g.periodId === weekId || (g.level === "weekly" && g.dueDate && g.dueDate >= from && g.dueDate <= to)).map((g) => brief(g, d)),
+            due: live.filter((g) => g.dueDate && g.dueDate >= from && g.dueDate <= to).map((g) => brief(g, d)),
+            pinned: live.filter((g) => g.focus).map((g) => brief(g, d)),
+            projects: d.projects.filter((p) => p.status !== "done").map((p) => ({ id: p.id, title: p.title, status: p.status, goal: d.goals.find((g) => g.id === p.goalId)?.title ?? null, areaId: d.goals.find((g) => g.id === p.goalId)?.areaId ?? null })),
+            priorities: row?.priorities ?? [],
+          };
+        },
+      },
       {
         name: "goals_overview",
         description: "أهداف المستخدم المفتوحة (فكرة، مخطط، قيد التنفيذ، متوقف) بمستوياتها وفتراتها وتقدمها وطريقة احتسابه ومؤشراتها (متأخر، عقبة، يحتاج مراجعة، لم يُحدَّث)",

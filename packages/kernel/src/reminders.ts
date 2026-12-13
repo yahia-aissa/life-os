@@ -5,6 +5,16 @@ export interface ReminderPrefs {
   enabled: boolean;
   /** by group key ("calendar:prayer"); a group missing here uses its defaults */
   groups: Record<string, { on: boolean; lead: number } | undefined>;
+  /** do-not-disturb window in minutes after local midnight (may cross midnight), or none */
+  quiet?: { from: number; to: number } | null;
+}
+
+/** Is a fire time inside the person's quiet hours? */
+export function inQuietHours(prefs: Pick<ReminderPrefs, "quiet">, at: Date): boolean {
+  const q = prefs.quiet;
+  if (!q || q.from === q.to) return false;
+  const m = at.getHours() * 60 + at.getMinutes();
+  return q.from < q.to ? m >= q.from && m < q.to : m >= q.from || m < q.to;
 }
 
 export interface GroupDefaults {
@@ -46,8 +56,9 @@ export function dueReminders(
     if (!g || delivered.has(r.key)) continue;
     const { on, lead } = groupSetting(prefs, g);
     if (!on) continue;
-    const t = fireTime(r, lead).getTime();
-    if (t > from.getTime() && t <= to.getTime()) out.push({ reminder: r, lead });
+    const at = fireTime(r, lead);
+    const t = at.getTime();
+    if (t > from.getTime() && t <= to.getTime() && !inQuietHours(prefs, at)) out.push({ reminder: r, lead });
   }
   return out.sort((a, b) => fireTime(a.reminder, a.lead).getTime() - fireTime(b.reminder, b.lead).getTime());
 }

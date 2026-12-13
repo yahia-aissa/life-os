@@ -112,6 +112,14 @@ export const habitsModule = defineModule({
         },
       },
       {
+        name: "habits_routines",
+        description: "الروتين المحفوظ للمستخدم: الاسم ووقت اليوم ومجموع مدة الخطوات بالدقائق",
+        mutates: false,
+        input: z.object({}),
+        execute: async () =>
+          (await service.routines.list()).sort((a, b) => a.order - b.order).map((r) => ({ id: r.id, name: r.name, timeOfDay: r.timeOfDay, minutes: r.steps.reduce((s, x) => s + (x.minutes || 0), 0), areaId: r.areaId ?? null })),
+      },
+      {
         name: "habits_log",
         description: "تسجيل إنجاز عادة (القيمة = الهدف لعادات تمّ/لم يتم)",
         mutates: true,

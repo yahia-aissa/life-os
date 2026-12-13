@@ -1,10 +1,11 @@
 import { addDays, defineModule, localDate, matchesSearch, metricsProvider } from "@life-os/kernel";
 import { z } from "zod";
-import { CalendarPage } from "./CalendarPage";
-import { calendarReminders, cityOf, createCalendarService, occurrences, parseTime } from "./service";
+import { CALENDAR_TABS, CalendarPage } from "./CalendarPage";
+import { conflictKeys, dayLoad, distribution, expand, freeSlots, minutesOf, parseTime, plannedVsTracked, toTimeInput } from "./schedule";
+import { calendarReminders, cityOf, createCalendarService } from "./service";
 import { PRAYER_LABEL, prayerTimes } from "./prayer";
 import { TodayScheduleWidget } from "./TodayScheduleWidget";
-import { EVENT_ENTITY, MODULE_ID } from "./types";
+import { EVENT_ENTITY, MODULE_ID, TEMPLATE_ENTITY } from "./types";
 
 export const calendarModule = defineModule({
   id: MODULE_ID,
@@ -12,20 +13,68 @@ export const calendarModule = defineModule({
   version: "0.1.0",
   description: "المواعيد وحجز الوقت وأوقات الصلاة",
 
-  storage: { tables: { events: "id, date, updatedAt", settings: "id" } },
+  storage: {
+    tables: {
+      events: "id, date, updatedAt",
+      settings: "id",
+      exceptions: "id, eventId, date",
+      templates: "id",
+      programs: "id, start",
+      weeks: "id, week",
+      entries: "id, date",
+    },
+  },
 
-  nav: [{ label: "التقويم والبرنامج", icon: "calendar", path: "/calendar", order: 30, group: "execution", keywords: ["تقويم", "موعد", "حدث", "برنامج", "صلاة"] }],
+  nav: [{
+    label: "التقويم والبرنامج",
+    icon: "calendar",
+    path: "/calendar",
+    order: 30,
+    group: "execution",
+    keywords: ["تقويم", "موعد", "حدث", "برنامج", "صلاة", "وقت", "جدول"],
+    children: CALENDAR_TABS.map((t) => ({ id: t.value, label: t.label, icon: t.icon, path: t.value === "calendar" ? "/calendar" : `/calendar?tab=${t.value}` })),
+  }],
   routes: [{ path: "/calendar", component: CalendarPage }],
-  widgets: [{ id: "today-schedule", title: "جدول اليوم", slots: ["today"], size: "md", order: 15, component: TodayScheduleWidget }],
+  widgets: [{ id: "today-schedule", title: "برنامج اليوم", slots: ["today"], size: "md", order: 15, component: TodayScheduleWidget }],
 
+  reviewQuestions: [
+    { id: "time-hard", prompt: "ما الذي صعّب تنفيذ برنامجك هذا الأسبوع؟ (تعارضات، تقديرات، طوارئ…)", periods: ["weekly"] },
+    { id: "time-next", prompt: "ما التعديل الذي ستجربه في برنامج الأسبوع القادم أو في قالبك المعتاد؟", periods: ["weekly", "monthly"] },
+  ],
+
+  /* planned vs actual time for reviews and analytics (the one source: this module's data) */
   metrics: (ctx) => {
     const service = createCalendarService(ctx);
     return metricsProvider(
-      () => service.events.list(),
-      (events, from, to) => {
-        const occ = occurrences(events, from, to).filter((o) => o.event.kind === "block" && o.event.start !== null);
-        const hours = occ.reduce((s, o) => s + (o.event.end! - o.event.start!), 0) / 60;
-        return { metrics: [{ id: "focus-hours", label: "ساعات العمل العميق", icon: "clock", value: Math.round(hours * 10) / 10, format: "hours" }] };
+      async () => {
+        const [events, exceptions, entries] = await Promise.all([service.listEvents(), service.exceptions.list(), service.entries.list()]);
+        return { events, exceptions, entries };
+      },
+      ({ events, exceptions, entries }, from, to) => {
+        const occ = expand(events, exceptions, from, to);
+        // only the days that can hold data (a caller may ask for a huge range)
+        const first = [...events.map((e) => e.date), ...entries.map((e) => e.date)].sort()[0];
+        const days: string[] = [];
+        if (first) for (let d = from < first ? first : from; d <= to; d = addDays(d, 1)) days.push(d);
+        const pvt = plannedVsTracked(occ, entries.filter((e) => e.date >= from && e.date <= to), days);
+        const planned = pvt.reduce((s, d) => s + d.planned, 0);
+        const tracked = pvt.reduce((s, d) => s + d.tracked, 0);
+        const blocks = occ.filter((o) => o.event.kind === "block" && o.event.flex !== "open" && !o.continued);
+        const done = blocks.filter((o) => o.status === "done" || o.status === "partial").length;
+        const postponed = blocks.filter((o) => o.status === "moved" || o.status === "skipped").length;
+        const focus = blocks.filter((o) => o.event.category === "focus" && o.start !== null).reduce((s, o) => s + minutesOf(o), 0);
+        const highlights: string[] = [];
+        if (tracked > 0) highlights.push(`سجّلت ${Math.round((tracked / 60) * 10) / 10} ساعة من الوقت الفعلي`);
+        return {
+          metrics: [
+            { id: "planned-hours", label: "الوقت المخطط", icon: "calendar", value: blocks.length || planned ? Math.round((planned / 60) * 10) / 10 : null, format: "hours" },
+            { id: "tracked-hours", label: "الوقت المسجل", icon: "clock", value: entries.some((e) => e.date >= from && e.date <= to) ? Math.round((tracked / 60) * 10) / 10 : null, format: "hours" },
+            { id: "focus-hours", label: "ساعات العمل العميق", icon: "zap", value: Math.round((focus / 60) * 10) / 10, format: "hours" },
+            { id: "blocks-done", label: "أوقات منفذة", icon: "check", value: blocks.length ? done : null, format: "count" },
+            { id: "blocks-postponed", label: "أوقات مؤجلة أو متروكة", icon: "history", value: blocks.length ? postponed : null, format: "count" },
+          ],
+          highlights,
+        };
       },
     );
   },
@@ -33,11 +82,13 @@ export const calendarModule = defineModule({
   agenda: (ctx) => {
     const service = createCalendarService(ctx);
     return {
-      items: async (from, to) =>
-        occurrences(await service.events.list(), from, to).map((o) => ({
-          key: `event:${o.event.id}:${o.date}`, date: o.date, start: o.event.start ?? undefined, end: o.event.end ?? undefined,
-          title: o.event.title, icon: "calendar", path: "/calendar", ref: { type: EVENT_ENTITY, id: o.event.id },
-        })),
+      items: async (from, to) => {
+        const { occ } = await service.load(from, to);
+        return occ.filter((o) => !o.continued && o.status !== "moved").map((o) => ({
+          key: `event:${o.key}`, date: o.date, start: o.start ?? undefined, end: o.end ?? undefined,
+          title: o.title, icon: "calendar", path: "/calendar", done: o.status === "done", ref: { type: EVENT_ENTITY, id: o.event.id },
+        }));
+      },
     };
   },
 
@@ -46,58 +97,117 @@ export const calendarModule = defineModule({
     return {
       groups: [
         { id: "prayer", label: "أوقات الصلاة", description: "تنبيه عند كل أذان، أو قبله بدقائق", icon: "moon", defaultLead: 0, leads: [0, 5, 10, 15] },
-        { id: "events", label: "المواعيد", description: "قبل بداية كل موعد أو وقت محجوز", icon: "calendar", defaultLead: 10, leads: [0, 5, 10, 15, 30] },
+        { id: "events", label: "المواعيد", description: "قبل بداية كل موعد", icon: "calendar", defaultLead: 10, leads: [0, 5, 10, 15, 30] },
+        { id: "blocks", label: "بداية الأوقات المخصصة", description: "عند بداية وقت خصصته لنشاط في برنامجك", icon: "clock", defaultLead: 0, leads: [0, 5, 10], defaultOn: false },
+        { id: "planning", label: "التخطيط الأسبوعي", description: "في اليوم والوقت الذي تختاره من إعدادات التقويم", icon: "layers", defaultLead: 0 },
       ],
       items: async (date) => {
-        const [events, settings] = await Promise.all([service.events.list(), service.getSettings()]);
-        return calendarReminders(date, events, settings);
+        const [events, exceptions, settings] = await Promise.all([service.listEvents(), service.exceptions.list(), service.getSettings()]);
+        return calendarReminders(date, events, settings, exceptions);
       },
     };
   },
 
   entities: (ctx) => {
     const service = createCalendarService(ctx);
-    const info = (e: { id: string; title: string; date: string }) => ({ type: EVENT_ENTITY, id: e.id, title: e.title, icon: "calendar", path: "/calendar", subtitle: `حدث · ${e.date}` });
-    return [{
-      type: EVENT_ENTITY, label: "حدث", plural: "المواعيد والأحداث", icon: "calendar",
-      get: async (id) => { const e = await service.events.get(id); return e && !e.deletedAt ? info(e) : undefined; },
-      search: async (q, limit) => (await service.events.list((e) => matchesSearch(e.title, q))).sort((a, b) => b.date.localeCompare(a.date)).slice(0, limit).map(info),
-    }];
+    const info = (e: { id: string; title: string; date: string; kind?: string }) => ({ type: EVENT_ENTITY, id: e.id, title: e.title, icon: "calendar", path: `/calendar?view=day&date=${e.date}`, subtitle: `${e.kind === "block" ? "وقت مخصص" : "موعد"} · ${e.date}` });
+    const tpl = (t: { id: string; name: string }) => ({ type: TEMPLATE_ENTITY, id: t.id, title: t.name, icon: "grid", path: "/calendar?tab=templates", subtitle: "قالب برنامج" });
+    return [
+      {
+        type: EVENT_ENTITY, label: "حدث", plural: "المواعيد والأوقات", icon: "calendar",
+        get: async (id) => { const e = await service.events.get(id); return e && !e.deletedAt ? info(e) : undefined; },
+        search: async (q, limit) => (await service.events.list((e) => matchesSearch(e.title, q))).sort((a, b) => b.date.localeCompare(a.date)).slice(0, limit).map(info),
+      },
+      {
+        type: TEMPLATE_ENTITY, label: "قالب برنامج", plural: "قوالب البرامج", icon: "grid",
+        get: async (id) => { const t = await service.templates.get(id); return t && !t.deletedAt && !t.archivedAt ? tpl(t) : undefined; },
+        search: async (q, limit) => (await service.listTemplates()).filter((t) => matchesSearch(t.name, q)).slice(0, limit).map(tpl),
+      },
+    ];
   },
 
+  /*
+   * Public API (assistant + other modules). Read tools give the facts a future
+   * planning assistant needs; tools that change the schedule are marked
+   * `mutates`, so the assistant must ask the person first. None of them
+   * reorders the program or cancels a commitment on its own.
+   */
   aiTools: (ctx) => {
     const service = createCalendarService(ctx);
+    const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
     return [
       {
         name: "calendar_schedule",
-        description: "جدول المستخدم (الأحداث وأوقات الصلاة) لعدد من الأيام بدءاً من تاريخ",
+        description: "برنامج المستخدم لعدد من الأيام: المواعيد والأوقات المخصصة (مع حالتها ومرونتها والعنصر المرتبط) وأوقات الصلاة والتعارضات",
         mutates: false,
-        input: z.object({ from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), days: z.number().min(1).max(14).default(1) }),
+        input: z.object({ from: day.optional(), days: z.number().min(1).max(14).default(1) }),
         execute: async (input) => {
           const { from = localDate(), days } = input as { from?: string; days: number };
           const to = addDays(from, days - 1);
-          const settings = await service.getSettings();
-          const occ = occurrences(await service.events.list(), from, to);
+          const [settings, { occ }] = await Promise.all([service.getSettings(), service.load(from, to)]);
+          const clash = conflictKeys(occ);
           return Array.from({ length: days }, (_, i) => {
             const d = addDays(from, i);
             const pt = settings.showPrayers ? prayerTimes(d, cityOf(settings)) : null;
             return {
               date: d,
-              events: occ.filter((o) => o.date === d).map((o) => ({ id: o.event.id, title: o.event.title, start: o.event.start, end: o.event.end, kind: o.event.kind })),
-              prayers: pt && Object.fromEntries(Object.entries(pt).map(([k, v]) => [PRAYER_LABEL[k as keyof typeof PRAYER_LABEL], v])),
+              items: occ.filter((o) => o.date === d).map((o) => ({
+                id: o.event.id, occurrence: o.origin, title: o.title, start: o.start === null ? null : toTimeInput(o.start), end: o.end === null ? null : toTimeInput(o.end),
+                kind: o.event.kind, category: o.event.category, flex: o.event.flex, status: o.status, linked: o.event.ref, repeating: o.event.rule.freq !== "none", conflict: clash.has(o.key),
+              })),
+              prayers: pt && Object.fromEntries(Object.entries(pt).map(([k, v]) => [PRAYER_LABEL[k as keyof typeof PRAYER_LABEL], toTimeInput(v)])),
             };
           });
         },
       },
       {
-        name: "calendar_add",
-        description: "إضافة حدث أو حجز وقت. الوقت بصيغة HH:MM",
-        mutates: true,
-        input: z.object({ title: z.string().min(1), date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), start: z.string().optional(), end: z.string().optional(), kind: z.enum(["event", "block"]).default("event") }),
+        name: "calendar_free_time",
+        description: "الوقت المتاح والحمل لكل يوم: الأوقات الفارغة، الوقت المخطط، الوقت الذي حدده المستخدم كمتاح",
+        mutates: false,
+        input: z.object({ from: day.optional(), days: z.number().min(1).max(14).default(7), minMinutes: z.number().min(5).max(480).default(30) }),
         execute: async (input) => {
-          const i = input as { title: string; date: string; start?: string; end?: string; kind: "event" | "block" };
+          const { from = localDate(), days, minMinutes } = input as { from?: string; days: number; minMinutes: number };
+          const to = addDays(from, days - 1);
+          const [s, { occ }] = await Promise.all([service.getSettings(), service.load(from, to)]);
+          return Array.from({ length: days }, (_, i) => {
+            const d = addDays(from, i);
+            const load = dayLoad(occ, d);
+            const cap = s.capacity[new Date(`${d}T12:00:00`).getDay()] ?? 0;
+            return { date: d, plannedMinutes: load.planned, fixedMinutes: load.fixed, availableMinutes: cap, overloaded: cap > 0 && load.planned > cap, free: freeSlots(occ, d, s.dayStart, s.dayEnd, minMinutes).map((g) => ({ from: toTimeInput(g.start), to: toTimeInput(g.end) })) };
+          });
+        },
+      },
+      {
+        name: "calendar_time_summary",
+        description: "الوقت المخطط مقابل المسجل فعلياً لفترة، وتوزيع الوقت المسجل حسب المجال ونوع النشاط (كل دقيقة تُحسب مرة واحدة)",
+        mutates: false,
+        input: z.object({ from: day, to: day }),
+        execute: async (input) => {
+          const { from, to } = input as { from: string; to: string };
+          const [{ occ }, entries] = await Promise.all([service.load(from, to), service.listEntries(from, to)]);
+          const days: string[] = [];
+          for (let d = from; d <= to && days.length < 92; d = addDays(d, 1)) days.push(d);
+          return {
+            perDay: plannedVsTracked(occ, entries, days),
+            byArea: Object.fromEntries(distribution(entries, (e) => e.areaId ?? "بلا مجال")),
+            byCategory: Object.fromEntries(distribution(entries, (e) => e.category)),
+            untrackedNote: "الوقت غير المسجل ليس وقتاً ضائعاً؛ هو فقط غير متتبَّع.",
+          };
+        },
+      },
+      {
+        name: "calendar_add",
+        description: "إضافة موعد أو وقت مخصص لنشاط. الوقت بصيغة HH:MM. يمكن ربطه بعنصر (مهمة، مشروع…) دون نسخه",
+        mutates: true,
+        input: z.object({
+          title: z.string().min(1), date: day, start: z.string().optional(), end: z.string().optional(),
+          kind: z.enum(["event", "block"]).default("event"), flex: z.enum(["fixed", "flexible", "open"]).optional(),
+          linkType: z.string().optional(), linkId: z.string().optional(),
+        }),
+        execute: async (input) => {
+          const i = input as { title: string; date: string; start?: string; end?: string; kind: "event" | "block"; flex?: "fixed" | "flexible" | "open"; linkType?: string; linkId?: string };
           const start = i.start ? parseTime(i.start) : null;
-          return service.save({ title: i.title, date: i.date, start, end: i.end ? parseTime(i.end) : start === null ? null : start + 60, kind: i.kind });
+          return service.save({ title: i.title, date: i.date, start, end: i.end ? parseTime(i.end) : start === null ? null : start + 60, kind: i.kind, flex: i.flex, ref: i.linkType && i.linkId ? { type: i.linkType, id: i.linkId } : undefined });
         },
       },
     ];

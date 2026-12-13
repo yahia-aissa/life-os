@@ -256,6 +256,12 @@ function ThemeCard() {
   );
 }
 
+const hhmm = (m: number) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+const minutesOf = (v: string, fallback: number) => {
+  const x = /^(\d{1,2}):(\d{2})$/.exec(v);
+  return x ? Number(x[1]) * 60 + Number(x[2]) : fallback;
+};
+
 const LEAD_LABEL = (m: number) => (m === 0 ? "في وقتها" : `قبل ${m} د`);
 
 /** Reminders: master switch, how they are delivered on this device, and each group. */
@@ -327,6 +333,18 @@ function RemindersCard() {
           );
         })}
       </ul>
+
+      <div className={cn("border-t border-line py-3.5", !prefs.enabled && "pointer-events-none opacity-50")}>
+        <Switch checked={!!prefs.quiet} onChange={(v) => setPrefs({ ...prefs, quiet: v ? { from: 22 * 60, to: 6 * 60 } : null })} label="أوقات عدم الإزعاج (لا تذكيرات فيها)" />
+        {prefs.quiet && (
+          <div className="mt-2 flex flex-wrap items-center gap-2 ps-1 text-sm">
+            <span className="text-muted">من</span>
+            <input type="time" aria-label="بداية عدم الإزعاج" value={hhmm(prefs.quiet.from)} onChange={(e) => setPrefs({ ...prefs, quiet: { ...prefs.quiet!, from: minutesOf(e.target.value, prefs.quiet!.from) } })} className="rounded-lg border border-line bg-panel px-2 py-1" />
+            <span className="text-muted">إلى</span>
+            <input type="time" aria-label="نهاية عدم الإزعاج" value={hhmm(prefs.quiet.to)} onChange={(e) => setPrefs({ ...prefs, quiet: { ...prefs.quiet!, to: minutesOf(e.target.value, prefs.quiet!.to) } })} className="rounded-lg border border-line bg-panel px-2 py-1" />
+          </div>
+        )}
+      </div>
 
       <div className="mt-2 flex items-center gap-3">
         <Button

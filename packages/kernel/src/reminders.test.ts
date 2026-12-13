@@ -57,3 +57,15 @@ describe("reminders", () => {
     kernel.close();
   });
 });
+
+describe("quiet hours", () => {
+  it("holds reminders inside the do-not-disturb window, across midnight too", async () => {
+    const { inQuietHours } = await import("./reminders");
+    const at = (h: number, m = 0) => new Date(2026, 11, 14, h, m);
+    expect(inQuietHours({ quiet: { from: 22 * 60, to: 6 * 60 } }, at(23))).toBe(true);
+    expect(inQuietHours({ quiet: { from: 22 * 60, to: 6 * 60 } }, at(5, 59))).toBe(true);
+    expect(inQuietHours({ quiet: { from: 22 * 60, to: 6 * 60 } }, at(6))).toBe(false);
+    expect(inQuietHours({ quiet: { from: 13 * 60, to: 15 * 60 } }, at(14))).toBe(true);
+    expect(inQuietHours({ quiet: null }, at(23))).toBe(false);
+  });
+});
