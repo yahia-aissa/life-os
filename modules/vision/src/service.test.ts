@@ -56,7 +56,7 @@ describe("vision service", () => {
   it("exposes the vision and the areas to the assistant", async () => {
     const { kernel, service } = await setup();
     await service.save({ mission: "رسالة" });
-    await kernel.areas.save({ id: "faith", description: "قرب من الله" });
+    await kernel.areas.save({ id: "faith", vision: "قرب من الله" });
     const out = await kernel.runTool<{ mission: string; areas: { id: string; vision: string }[] }>("vision_get", {});
     expect(out.mission).toBe("رسالة");
     expect(out.areas.find((a) => a.id === "faith")?.vision).toBe("قرب من الله");

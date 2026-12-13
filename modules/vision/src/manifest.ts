@@ -24,7 +24,7 @@ export const visionModule = defineModule({
     return [
       {
         name: "vision_get",
-        description: "رسالة المستخدم في الحياة ورؤيته وقيمه، ومجالات حياته مع رؤيته في كل مجال. استعملها لربط النصائح والأهداف بما يريده فعلاً.",
+        description: "رسالة المستخدم في الحياة ورؤيته وقيمه، ومجالات حياته (والفرعية) مع رؤيته في كل مجال. استعملها لربط النصائح والأهداف بما يريده فعلاً.",
         mutates: false,
         input: z.object({}),
         execute: async () => {
@@ -33,7 +33,7 @@ export const visionModule = defineModule({
             mission: s?.mission ?? "",
             vision: s?.vision ?? "",
             values: (s?.values ?? []).map((v) => ({ name: v.name, meaning: v.meaning })),
-            areas: areas.map((a) => ({ id: a.id, name: a.name, vision: a.description })),
+            areas: areas.map((a) => ({ id: a.id, name: a.name, parentId: a.parentId, description: a.description, vision: a.vision })),
           };
         },
       },

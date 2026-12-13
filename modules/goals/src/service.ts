@@ -1,4 +1,4 @@
-import { daysBetween, localDate, uuidv7, type ModuleContext, type NewEntity } from "@life-os/kernel";
+import { daysBetween, localDate, uuidv7, type AreaItem, type ModuleContext, type NewEntity } from "@life-os/kernel";
 import { GOAL_ENTITY, PROJECT_ENTITY, type Goal, type KeyResult, type Project } from "./types";
 
 export type GoalInput = Omit<NewEntity<Goal>, "order" | "status" | "focus" | "keyResults"> & {
@@ -91,3 +91,27 @@ export function createGoalsService(ctx: ModuleContext) {
 }
 
 export type GoalsService = ReturnType<typeof createGoalsService>;
+
+/**
+ * Goals and projects as life-area items: a goal belongs to its area, a project
+ * to its goal's area. Only goals with key results are "measurable" (progress);
+ * dropped goals are left out.
+ */
+export function goalsAreaItems(goals: Goal[], projects: Project[]): Omit<AreaItem, "via">[] {
+  const live = goals.filter((g) => !g.deletedAt && g.status !== "dropped");
+  const byId = new Map(live.map((g) => [g.id, g]));
+  const out: Omit<AreaItem, "via">[] = [];
+  for (const g of live) {
+    if (!g.areaId) continue;
+    out.push({
+      areaId: g.areaId, type: GOAL_ENTITY, id: g.id, title: g.title, icon: "goals", path: "/goals", subtitle: "هدف",
+      status: g.status, done: g.status === "done", progress: g.keyResults.length ? Math.round(goalProgress(g)) : null, date: g.dueDate ?? undefined,
+    });
+  }
+  for (const p of projects) {
+    const goal = p.goalId ? byId.get(p.goalId) : undefined;
+    if (p.deletedAt || !goal?.areaId) continue;
+    out.push({ areaId: goal.areaId, type: PROJECT_ENTITY, id: p.id, title: p.title, icon: "layers", path: "/goals", subtitle: `مشروع · ${goal.title}`, status: p.status, done: p.status === "done", date: p.dueDate ?? undefined });
+  }
+  return out;
+}

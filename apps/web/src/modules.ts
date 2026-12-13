@@ -1,5 +1,6 @@
 import type { ModuleManifest } from "@life-os/kernel";
 import { analyticsModule } from "@life-os/module-analytics";
+import { areasModule } from "@life-os/module-areas";
 import { assistantModule } from "@life-os/module-assistant";
 import { calendarModule } from "@life-os/module-calendar";
 import { goalsModule } from "@life-os/module-goals";
@@ -15,4 +16,4 @@ import { visionModule } from "@life-os/module-vision";
  * Installed modules — the ONLY place modules are registered.
  * To add a module: create modules/<name>, then add it to this list.
  */
-export const installedModules: ModuleManifest[] = [planningModule, calendarModule, habitsModule, visionModule, goalsModule, journalModule, notesModule, learningModule, reviewsModule, analyticsModule, assistantModule];
+export const installedModules: ModuleManifest[] = [planningModule, calendarModule, habitsModule, visionModule, areasModule, goalsModule, journalModule, notesModule, learningModule, reviewsModule, analyticsModule, assistantModule];

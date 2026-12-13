@@ -1,6 +1,6 @@
 import type { z } from "zod";
 import type { EventBus, EventHandler, EventName } from "./events";
-import type { AreasApi } from "./areas";
+import type { AreaItem, AreaItemsProvider, AreasApi } from "./areas";
 import type { LinksApi } from "./links";
 import type { Repository, BaseEntity } from "./repository";
 import type { Table } from "dexie";
@@ -201,6 +201,8 @@ export interface ModuleContext {
   links: LinksApi;
   /** The person's life areas — shared by every module (read and edit). */
   areas: AreasApi;
+  /** Everything that belongs to an area, from every module (same as `kernel.areaItems`). */
+  areaItems(): Promise<AreaItem[]>;
   /** Raw access to this module's own tables only. */
   table<T>(localName: string): Table<T, string>;
   /** Run another module's public tool (same as `kernel.runTool`). */
@@ -237,6 +239,8 @@ export interface ModuleManifest {
   reminders?: (ctx: ModuleContext) => ReminderProvider;
   /** Item types this module exposes to linking, global search and the AI. */
   entities?: (ctx: ModuleContext) => EntityProvider[];
+  /** Items of this module that carry a life area themselves (e.g. goals with `areaId`). */
+  areaItems?: (ctx: ModuleContext) => AreaItemsProvider;
   /** Tools the AI assistant can use in this module. */
   aiTools?: (ctx: ModuleContext) => AiTool[];
 }

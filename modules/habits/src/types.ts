@@ -39,6 +39,8 @@ export interface RoutineStep {
 
 export interface Routine extends BaseEntity {
   name: string;
+  /** life area (ADR-0007); missing on routines made before areas */
+  areaId?: string | null;
   timeOfDay: TimeOfDay;
   steps: RoutineStep[];
   order: number;

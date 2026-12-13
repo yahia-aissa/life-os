@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useSyncExternalStore, type AnchorHTMLAttributes, type MouseEvent, type ReactNode } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
-import { DEFAULT_AREAS, mergeAreas, type LifeArea } from "./areas";
+import { areaTree, DEFAULT_AREAS, mergeAreas, type LifeArea } from "./areas";
 import type { Kernel } from "./kernel";
 import type { ModuleContext } from "./module";
 
@@ -90,12 +90,24 @@ export function AppLink({ to, onClick, ...props }: AnchorHTMLAttributes<HTMLAnch
 
 /**
  * The person's life areas, live (updates when they are edited on any device).
- * Hidden areas are left out unless `includeHidden`; use `areaOf` to name an
- * item's area, hidden or not.
+ * Archived areas are left out unless `includeArchived`; use `areaOf` to name an
+ * item's area, archived or not.
  */
-export function useAreas(options?: { includeHidden?: boolean }): { areas: LifeArea[]; areaOf: (id: string | null | undefined) => LifeArea | undefined } {
+export function useAreas(options?: { includeArchived?: boolean }): { areas: LifeArea[]; areaOf: (id: string | null | undefined) => LifeArea | undefined } {
   const kernel = useKernel();
   const all = useLiveQuery(async () => mergeAreas(await kernel.areas.table.toArray()), [kernel]) ?? (DEFAULT_AREAS as LifeArea[]);
-  const areas = options?.includeHidden ? all : all.filter((a) => !a.hidden);
+  const areas = options?.includeArchived ? all : all.filter((a) => !a.archivedAt);
   return { areas, areaOf: (id) => (id ? all.find((a) => a.id === id) : undefined) };
+}
+
+/** `<option>`s for an area select: areas in tree order, sub-areas indented; keeps a current value that is archived. */
+export function AreaOptions({ value }: { value?: string | null }) {
+  const { areas, areaOf } = useAreas();
+  const current = value && !areas.some((a) => a.id === value) ? areaOf(value) : undefined;
+  return (
+    <>
+      {areaTree(areas).map((a) => <option key={a.id} value={a.id}>{`${"\u00A0\u00A0\u00A0".repeat(a.depth)}${a.depth ? "↲ " : ""}${a.name}`}</option>)}
+      {current && <option value={current.id}>{current.name} (مؤرشف)</option>}
+    </>
+  );
 }

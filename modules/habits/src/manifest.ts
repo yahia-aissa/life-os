@@ -67,6 +67,19 @@ export const habitsModule = defineModule({
     );
   },
 
+  areaItems: (ctx) => {
+    const service = createHabitsService(ctx);
+    return {
+      items: async () => {
+        const [habits, routines] = await Promise.all([service.habits.list((h) => !h.archivedAt && !!h.areaId), service.routines.list((r) => !!r.areaId)]);
+        return [
+          ...habits.map((h) => ({ areaId: h.areaId!, type: "habit", id: h.id, title: h.name, icon: h.icon, path: "/habits", subtitle: `عادة · ${scheduleLabel(h)}`, status: "active" })),
+          ...routines.map((r) => ({ areaId: r.areaId!, type: "routine", id: r.id, title: r.name, icon: "clock", path: "/habits", subtitle: `روتين · ${r.steps.length} خطوات`, status: "active" })),
+        ];
+      },
+    };
+  },
+
   entities: (ctx) => {
     const service = createHabitsService(ctx);
     const info = (h: { id: string; name: string; icon: string } & Parameters<typeof scheduleLabel>[0]) => ({ type: "habit", id: h.id, title: h.name, icon: h.icon, path: "/habits", subtitle: `عادة · ${scheduleLabel(h)}` });

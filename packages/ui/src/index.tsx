@@ -67,12 +67,21 @@ import {
   Eye,
   EyeOff,
   Compass,
+  LayoutGrid,
+  List,
+  Archive,
+  GripVertical,
+  RotateCcw,
+  Gauge,
 } from "lucide-react";
 import {
   forwardRef,
   useEffect,
   useId,
+  useRef,
   useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type PointerEvent as ReactPointerEvent,
   type ButtonHTMLAttributes,
   type HTMLAttributes,
   type InputHTMLAttributes,
@@ -146,6 +155,12 @@ const icons: Record<string, LucideIcon> = {
   "eye": Eye,
   "eye-off": EyeOff,
   "compass": Compass,
+  "grid": LayoutGrid,
+  "list": List,
+  "archive": Archive,
+  "grip": GripVertical,
+  "restore": RotateCcw,
+  "gauge": Gauge,
 };
 
 export function Icon({ name, className }: { name: string; className?: string }) {
@@ -632,6 +647,159 @@ export function LineChart({ data, height = 160, ariaLabel, min, max }: { data: C
         <span>{data.at(-1)?.label}</span>
       </div>
     </div>
+  );
+}
+
+/* ---------------------------------------------------------------------------
+ * Drag-to-reorder for lists and grids — pointer based, so it works with a
+ * mouse, a finger (iPhone) or a pen; arrow keys on the handle for keyboards.
+ * Render items from `order`, spread `item(id)` on each item and `handle(id)`
+ * on its drag handle.
+ * ------------------------------------------------------------------------- */
+export function useSortable(ids: string[], onReorder: (ids: string[]) => void, group = "sort") {
+  const [drag, setDrag] = useState<{ id: string; order: string[] } | null>(null);
+  const latest = useRef(drag);
+  const props = useRef({ ids, onReorder });
+  props.current = { ids, onReorder };
+  const order = drag?.order ?? ids;
+
+  // keep the ref in step with every change, not only on render: a quick release must see the last move
+  const update = (next: { id: string; order: string[] } | null) => {
+    latest.current = next;
+    setDrag(next);
+  };
+
+  // Moving the dragged item in the DOM drops pointer capture, so follow the pointer on the window.
+  const start = (id: string) => {
+    update({ id, order: props.current.ids });
+    const move = (e: PointerEvent) => {
+      const d = latest.current;
+      if (!d) return;
+      const over = document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>(`[data-sort-group="${group}"]`)?.dataset.sortId;
+      if (!over || over === d.id) return;
+      const next = d.order.filter((x) => x !== d.id);
+      next.splice(d.order.indexOf(over), 0, d.id);
+      update({ id: d.id, order: next });
+    };
+    const end = (e: PointerEvent) => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", end);
+      window.removeEventListener("pointercancel", end);
+      const d = latest.current;
+      update(null);
+      if (e.type === "pointerup" && d && d.order.join() !== props.current.ids.join()) props.current.onReorder(d.order);
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", end);
+    window.addEventListener("pointercancel", end);
+  };
+
+  return {
+    order,
+    draggingId: drag?.id ?? null,
+    item: (id: string) => ({ "data-sort-group": group, "data-sort-id": id }),
+    handle: (id: string, label: string) => ({
+      role: "button" as const,
+      tabIndex: 0,
+      "aria-label": label,
+      title: "اسحب لإعادة الترتيب (أو استعمل الأسهم)",
+      style: { touchAction: "none" as const, cursor: "grab" },
+      onPointerDown: (e: ReactPointerEvent<HTMLElement>) => {
+        if (e.button !== 0) return;
+        e.preventDefault();
+        start(id);
+      },
+      onKeyDown: (e: ReactKeyboardEvent<HTMLElement>) => {
+        const step = e.key === "ArrowUp" ? -1 : e.key === "ArrowDown" ? 1 : 0;
+        if (!step) return;
+        e.preventDefault();
+        const i = ids.indexOf(id);
+        const j = i + step;
+        if (i < 0 || j < 0 || j >= ids.length) return;
+        const next = [...ids];
+        [next[i], next[j]] = [next[j]!, next[i]!];
+        onReorder(next);
+      },
+    }),
+  };
+}
+
+/* ---------------------------------------------------------------------------
+ * Radar chart (e.g. the wheel of life): one axis per item, 0…max, several
+ * series (current vs. a previous rating). Missing values sit at the center.
+ * ------------------------------------------------------------------------- */
+export interface RadarSeries {
+  label: string;
+  values: (number | null)[];
+  color: string;
+  dashed?: boolean;
+}
+
+function wrapLabel(label: string, max = 12): string[] {
+  const words = label.split(/\s+/);
+  const lines: string[] = [];
+  for (const w of words) {
+    const last = lines.at(-1);
+    if (last !== undefined && (last + " " + w).length <= max) lines[lines.length - 1] = `${last} ${w}`;
+    else lines.push(w);
+  }
+  return lines.slice(0, 3);
+}
+
+export function RadarChart({ axes, series, max = 10, size = 260, ariaLabel }: { axes: { label: string; color?: string }[]; series: RadarSeries[]; max?: number; size?: number; ariaLabel: string }) {
+  const n = axes.length;
+  const pad = 100;
+  const c = size / 2 + pad;
+  const r = size / 2;
+  const angle = (i: number) => -Math.PI / 2 + (i / Math.max(1, n)) * Math.PI * 2;
+  const point = (i: number, v: number) => [c + Math.cos(angle(i)) * r * (v / max), c + Math.sin(angle(i)) * r * (v / max)] as const;
+  const rings = [0.2, 0.4, 0.6, 0.8, 1];
+  if (n < 3) return <p className="text-sm text-muted">يحتاج المخطط ثلاثة مجالات على الأقل.</p>;
+  return (
+    <svg viewBox={`0 0 ${c * 2} ${c * 2}`} role="img" aria-label={ariaLabel} className="mx-auto w-full max-w-[470px] overflow-visible">
+      {rings.map((k) => (
+        <polygon key={k} points={axes.map((_, i) => point(i, max * k).join(",")).join(" ")} fill={k === 1 ? "var(--field)" : "none"} stroke="var(--line)" strokeDasharray={k === 1 ? undefined : "3 5"} />
+      ))}
+      {rings.map((k) => (
+        <text key={`t${k}`} x={c + 4} y={c - r * k + 12} fontSize={9} fill="var(--faint)">{Math.round(max * k)}</text>
+      ))}
+      {axes.map((_, i) => {
+        const [x, y] = point(i, max);
+        return <line key={`ax${i}`} x1={c} y1={c} x2={x} y2={y} stroke="var(--line)" />;
+      })}
+      {series.map((s) => {
+        const pts = s.values.map((v, i) => point(i, Math.max(0, Math.min(max, v ?? 0))).join(",")).join(" ");
+        return (
+          <g key={s.label}>
+            <polygon points={pts} fill={s.dashed ? "none" : s.color} fillOpacity={0.16} stroke={s.color} strokeWidth={s.dashed ? 1.75 : 2.5} strokeDasharray={s.dashed ? "6 5" : undefined} strokeLinejoin="round" className="motion-safe:transition-all motion-safe:duration-500" />
+            {!s.dashed && s.values.map((v, i) => {
+              if (v === null) return null;
+              const [x, y] = point(i, v);
+              return (
+                <circle key={i} cx={x} cy={y} r={5} fill={axes[i]?.color ?? s.color} stroke="var(--canvas)" strokeWidth={2}>
+                  <title>{`${axes[i]?.label}: ${v} / ${max}`}</title>
+                </circle>
+              );
+            })}
+          </g>
+        );
+      })}
+      {axes.map((a, i) => {
+        const [x, y] = point(i, max * 1.13);
+        const cos = Math.cos(angle(i));
+        // direction="rtl": "end" is the left edge of the text, so it grows rightwards
+        const anchor = Math.abs(cos) < 0.25 ? "middle" : cos > 0 ? "end" : "start";
+        const lines = wrapLabel(a.label);
+        const sin = Math.sin(angle(i));
+        // labels above the wheel grow upwards, below it downwards, at the sides they are centered
+        const top = sin < -0.8 ? y - (lines.length - 1) * 16 : sin > 0.8 ? y + 10 : y - ((lines.length - 1) * 16) / 2 + 5;
+        return (
+          <text key={`l${i}`} x={x} y={top} textAnchor={anchor} fontSize={15} fontWeight={600} fill={a.color ?? "var(--muted)"} direction="rtl">
+            {lines.map((line, j) => <tspan key={j} x={x} dy={j ? 16 : 0}>{line}</tspan>)}
+          </text>
+        );
+      })}
+    </svg>
   );
 }
 

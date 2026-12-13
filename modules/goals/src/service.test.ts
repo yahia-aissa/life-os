@@ -42,3 +42,27 @@ describe("goals service", () => {
     kernel.close();
   });
 });
+
+describe("goals as life-area items", () => {
+  it("puts goals in their area and projects in their goal's area", async () => {
+    const kernel = await createKernel({ modules: [goalsModule], dbName: `goals-areas-${Math.random()}` });
+    const service = createGoalsService(kernel.context("goals"));
+    const measurable = await service.saveGoal({ title: "قراءة 24 كتاباً", areaId: "learning", why: "", dueDate: null, keyResults: [{ title: "كتب", start: 0, current: 6, target: 24 }] });
+    await service.saveGoal({ title: "بلا مجال", areaId: null, why: "", dueDate: null });
+    const dropped = await service.saveGoal({ title: "متروك", areaId: "work", why: "", dueDate: null, status: "dropped" });
+    const plain = await service.saveGoal({ title: "إطلاق المتجر", areaId: "work", why: "", dueDate: "2027-03-01" });
+    await service.saveProject({ goalId: plain.id, title: "تصميم الموقع", status: "active", dueDate: null });
+    await service.saveProject({ goalId: dropped.id, title: "لا يظهر", status: "next", dueDate: null });
+
+    const items = await kernel.areaItems();
+    const brief = items.map((i) => [i.areaId, i.type, i.title, i.progress ?? null]);
+    expect(brief).toEqual(expect.arrayContaining([
+      ["learning", "goal", "قراءة 24 كتاباً", 25],
+      ["work", "goal", "إطلاق المتجر", null],
+      ["work", "project", "تصميم الموقع", null],
+    ]));
+    expect(items).toHaveLength(3);
+    expect(items.find((i) => i.id === measurable.id)?.via).toBe("direct");
+    kernel.close();
+  });
+});

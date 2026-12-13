@@ -5,7 +5,7 @@
 ```
 apps/web (App Shell)      ← يسجّل الوحدات، يبني المسارات، Ctrl+K، الإعدادات والنسخ الاحتياطي
    │
-modules/*                 ← planning · calendar · habits · vision · goals · journal · notes · learning
+modules/*                 ← planning · calendar · habits · vision · areas · goals · journal · notes · learning
    │                         reviews · analytics · assistant   (لا تستورد بعضها أبداً)
 packages/ui               ← نظام التصميم RTL + الرسوم البيانية
 packages/kernel           ← العقد، السجل، الأحداث، الروابط، مجالات الحياة (ADR-0007)، التخزين المحلي، نقاط التوسع
@@ -27,13 +27,15 @@ packages/kernel           ← العقد، السجل، الأحداث، الر�
 | `reminders` | تذكيرات موقوتة ليوم (أذان، موعد، ملخص) بمجموعات يضبطها المستخدم | الإشعارات، صفحة اليوم |
 | `aiTools` | أدوات عامة بمدخلات Zod؛ `mutates` = تحتاج موافقة | المساعد، والوحدات الأخرى عبر `runTool` |
 | `reviewQuestions` | أسئلة تُضاف للمراجعات | المراجعات |
+| `areaItems` | عناصر الوحدة التي تحمل مجال حياة في حقولها (هدف، عادة، روتين) | لوحة المجال، المساعد — ADR-0007 |
 
 ## كيف تتعاون الوحدات دون أن تعرف بعضها
 
 1. **الأحداث** — `ctx.events.emit("habits.habit.completed", …)`.
 2. **الروابط** — `ctx.links.link(مصدر, هدف, علاقة)`: مهمة ← مشروع (`belongs`)، عادة ← هدف (`serves`)، ملاحظة ← كتاب (`about`).
 3. **الأدوات العامة** — `ctx.runTool("planning_create_task", {...})`: هكذا تُنشئ الأهداف والمراجعات والمساعد مهاماً داخل وحدة المهام.
-4. **نقاط التجميع** — `kernel.entities` و`kernel.agenda` و`kernel.metricsMany`: كل وحدة جديدة تظهر تلقائياً في البحث والتقويم والتحليلات.
+4. **مجالات الحياة** — `ctx.areas` (تعريفها في النواة) و`ctx.areas.link(عنصر, مجال)` و`kernel.areaItems()` تجمع ما في كل مجال — ADR-0007.
+5. **نقاط التجميع** — `kernel.entities` و`kernel.agenda` و`kernel.metricsMany`: كل وحدة جديدة تظهر تلقائياً في البحث والتقويم والتحليلات.
 
 مثال: وحدة «التحليلات» لا تملك أي بيانات؛ كل رسومها تأتي من `metrics` في الوحدات الأخرى.
 

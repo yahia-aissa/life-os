@@ -1,4 +1,4 @@
-import { useAreas } from "@life-os/kernel/react";
+import { AreaOptions } from "@life-os/kernel/react";
 import { Button, ChoiceChips, Dialog, Field, Icon, Input, Select, Textarea } from "@life-os/ui";
 import { useState } from "react";
 import { useGoalsService } from "./hooks";
@@ -9,7 +9,6 @@ type KrDraft = Omit<KeyResult, "id"> & { id?: string };
 
 export function GoalDialog({ goal, onClose }: { goal?: Goal; onClose: () => void }) {
   const service = useGoalsService();
-  const { areas, areaOf } = useAreas();
   const [title, setTitle] = useState(goal?.title ?? "");
   const [areaId, setAreaId] = useState<string | null>(goal?.areaId ?? null);
   const [why, setWhy] = useState(goal?.why ?? "");
@@ -42,8 +41,7 @@ export function GoalDialog({ goal, onClose }: { goal?: Goal; onClose: () => void
         <Field label="مجال الحياة">
           <Select value={areaId ?? ""} onChange={(e) => setAreaId(e.target.value || null)}>
             <option value="">بدون</option>
-            {areas.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
-            {areaId && !areas.some((a) => a.id === areaId) && areaOf(areaId) && <option value={areaId}>{areaOf(areaId)!.name}</option>}
+            <AreaOptions value={areaId} />
           </Select>
         </Field>
         <Field label="الموعد النهائي"><Input type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} /></Field>

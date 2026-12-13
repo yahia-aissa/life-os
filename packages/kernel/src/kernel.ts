@@ -1,6 +1,6 @@
 import type Dexie from "dexie";
 import type { Table } from "dexie";
-import { AREAS_SCHEMA, AREAS_TABLE, createAreasApi, type AreaRow, type AreasApi } from "./areas";
+import { AREA_ENTITY, AREA_LINK, AREAS_SCHEMA, AREAS_TABLE, createAreasApi, type AreaItem, type AreaRow, type AreasApi } from "./areas";
 import { createEventBus, type EventBus } from "./events";
 import { nowIso, uuidv7 } from "./ids";
 import { createLinksApi, LINKS_SCHEMA, LINKS_TABLE, type Link, type LinksApi } from "./links";
@@ -66,6 +66,12 @@ export interface Kernel {
     resolve(ref: { type: string; id: string }): Promise<EntityInfo | undefined>;
     search(query: string, limit?: number): Promise<EntityInfo[]>;
   };
+  /**
+   * Everything that belongs to an area, from every module: items that carry an
+   * area themselves, items linked to an area, and items that belong to those
+   * (e.g. the tasks of a project). One entry per item and area.
+   */
+  areaItems(): Promise<AreaItem[]>;
   activity(): Table<ActivityEntry, string>;
   close(): void;
 }
@@ -138,7 +144,7 @@ export async function createKernel(options: KernelOptions): Promise<Kernel> {
   const events = createEventBus();
   const links = createLinksApi(db.table<Link, string>(LINKS_TABLE));
   const activity = db.table<ActivityEntry, string>(ACTIVITY_TABLE);
-  const areas = createAreasApi(db.table<AreaRow, string>(AREAS_TABLE), events);
+  const areas = createAreasApi(db.table<AreaRow, string>(AREAS_TABLE), events, links);
 
   // Core activity log — feeds analytics, reviews and the AI assistant.
   const log = (kind: ActivityEntry["kind"]) =>
@@ -154,6 +160,9 @@ export async function createKernel(options: KernelOptions): Promise<Kernel> {
   let runToolImpl: (name: string, input: unknown) => Promise<unknown> = async () => {
     throw new Error("kernel not ready");
   };
+  let areaItemsImpl: () => Promise<AreaItem[]> = async () => {
+    throw new Error("kernel not ready");
+  };
   for (const m of modules) {
     const own = new Set(Object.keys(m.storage?.tables ?? {}));
     const table = <T,>(local: string) => {
@@ -167,6 +176,7 @@ export async function createKernel(options: KernelOptions): Promise<Kernel> {
       events,
       links,
       areas,
+      areaItems: () => areaItemsImpl(),
       table,
       runTool: <T,>(name: string, input: unknown) => runToolImpl(name, input) as Promise<T>,
       repository: <T extends BaseEntity>(local: string, entityType: string) =>
@@ -188,6 +198,7 @@ export async function createKernel(options: KernelOptions): Promise<Kernel> {
   const agendas = modules.flatMap((m) => (m.agenda ? [m.agenda(contexts.get(m.id)!)] : []));
   const reminderProviders = modules.flatMap((m) => (m.reminders ? [{ moduleId: m.id, p: m.reminders(contexts.get(m.id)!) }] : []));
   const providerByType = new Map(providers.map((p) => [p.type, p]));
+  const areaProviders = modules.flatMap((m) => (m.areaItems ? [{ moduleId: m.id, p: m.areaItems(contexts.get(m.id)!) }] : []));
 
   const withId = <T,>(m: ModuleManifest, items: T[] | undefined) =>
     (items ?? []).map((item) => ({ ...item, moduleId: m.id }));
@@ -285,9 +296,45 @@ export async function createKernel(options: KernelOptions): Promise<Kernel> {
         return out;
       },
     },
+    async areaItems() {
+      const out = new Map<string, AreaItem>();
+      const add = (item: AreaItem) => {
+        const key = `${item.areaId}|${item.type}:${item.id}`;
+        if (!out.has(key)) out.set(key, item);
+      };
+      const resolve = async (type: string, id: string) => {
+        try {
+          return await providerByType.get(type)?.get(id);
+        } catch {
+          return undefined;
+        }
+      };
+      const direct = await Promise.all(areaProviders.map(({ moduleId, p }) => p.items().catch((error) => {
+        console.error(`[areaItems] ${moduleId} failed`, error);
+        return [];
+      })));
+      for (const item of direct.flat()) add({ ...item, via: "direct" });
+
+      const areaLinks = await db.table<Link, string>(LINKS_TABLE).where("relation").equals(AREA_LINK).toArray();
+      for (const l of areaLinks) {
+        if (l.targetType !== AREA_ENTITY) continue;
+        const info = await resolve(l.sourceType, l.sourceId);
+        if (info) add({ areaId: l.targetId, type: info.type, id: info.id, title: info.title, icon: info.icon, path: info.path, subtitle: info.subtitle, done: info.done, via: "link" });
+      }
+
+      // children of area items (tasks of a project…) belong to the same area
+      for (const parent of [...out.values()]) {
+        for (const l of await links.to({ type: parent.type, id: parent.id }, "belongs")) {
+          const info = await resolve(l.sourceType, l.sourceId);
+          if (info) add({ areaId: parent.areaId, type: info.type, id: info.id, title: info.title, icon: info.icon, path: info.path, subtitle: info.subtitle, done: info.done, via: "inherited" });
+        }
+      }
+      return [...out.values()];
+    },
     activity: () => activity,
     close: () => db.close(),
   };
   runToolImpl = (name, input) => kernel.runTool(name, input);
+  areaItemsImpl = () => kernel.areaItems();
   return kernel;
 }

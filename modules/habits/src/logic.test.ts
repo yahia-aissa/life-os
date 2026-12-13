@@ -128,3 +128,18 @@ describe("evening nudge", () => {
     expect(eveningNudge([daily], indexLogs([log("d", TODAY)]), TODAY)).toBeNull();
   });
 });
+
+describe("habits and routines as life-area items", () => {
+  it("contributes active habits and routines that have an area", async () => {
+    const kernel = await createKernel({ modules: [habitsModule], dbName: `habits-areas-${Math.random()}` });
+    const service = createHabitsService(kernel.context("habits"));
+    await service.createHabit({ name: "ورد القرآن", icon: "book", kind: "check", target: 1, schedule: { type: "daily" }, timeOfDay: "anytime", areaId: "faith" });
+    await service.createHabit({ name: "بلا مجال", icon: "x", kind: "check", target: 1, schedule: { type: "daily" }, timeOfDay: "anytime", areaId: null });
+    const r = await service.saveRoutine({ name: "روتين الصباح", timeOfDay: "morning", areaId: "faith", steps: [{ title: "أذكار", minutes: 5 }] });
+    expect(r.areaId).toBe("faith");
+    await service.saveRoutine({ name: "بلا مجال", timeOfDay: "evening", steps: [] });
+    const items = await kernel.areaItems();
+    expect(items.map((i) => [i.areaId, i.type, i.title])).toEqual([["faith", "habit", "ورد القرآن"], ["faith", "routine", "روتين الصباح"]]);
+    kernel.close();
+  });
+});

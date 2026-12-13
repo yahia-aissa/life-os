@@ -2,7 +2,7 @@ import { defineModule, localDate, matchesSearch, metricsProvider } from "@life-o
 import { z } from "zod";
 import { FocusGoalsWidget } from "./FocusGoalsWidget";
 import { GoalsPage } from "./GoalsPage";
-import { createGoalsService, goalProgress, paceStatus } from "./service";
+import { createGoalsService, goalProgress, goalsAreaItems, paceStatus } from "./service";
 import { GOAL_ENTITY, MODULE_ID, PROJECT_ENTITY } from "./types";
 
 export const goalsModule = defineModule({
@@ -41,6 +41,11 @@ export const goalsModule = defineModule({
     );
   },
 
+  areaItems: (ctx) => {
+    const service = createGoalsService(ctx);
+    return { items: async () => goalsAreaItems(await service.goals.list(), await service.projects.list()) };
+  },
+
   entities: (ctx) => {
     const service = createGoalsService(ctx);
     return [
@@ -67,7 +72,7 @@ export const goalsModule = defineModule({
         input: z.object({}),
         execute: async () => {
           const [goals, projects] = await Promise.all([service.goals.list((g) => g.status === "active"), service.projects.list()]);
-          const areas = await ctx.areas.list({ includeHidden: true });
+          const areas = await ctx.areas.list({ includeArchived: true });
           return goals.map((g) => {
             const progress = goalProgress(g);
             return {

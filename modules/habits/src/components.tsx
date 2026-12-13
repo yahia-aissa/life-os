@@ -1,5 +1,5 @@
 import { addDays, formatDay, WEEKDAY_NAMES } from "@life-os/kernel";
-import { useAreas } from "@life-os/kernel/react";
+import { AreaOptions } from "@life-os/kernel/react";
 import { Button, Checkbox, ChoiceChips, cn, Dialog, Field, Icon, IconBubble, Input, Select } from "@life-os/ui";
 import { useState } from "react";
 import { useHabitsService } from "./hooks";
@@ -65,7 +65,6 @@ const emptyDraft = (): Draft => ({ name: "", icon: "star", kind: "check", target
 
 export function HabitDialog({ open, onClose, habit }: { open: boolean; onClose: () => void; habit?: Habit }) {
   const service = useHabitsService();
-  const { areas, areaOf } = useAreas();
   const [draft, setDraft] = useState<Draft>(() => (habit ? { ...habit } : emptyDraft()));
   const set = (patch: Partial<Draft>) => setDraft((d) => ({ ...d, ...patch }));
   const scheduleType = draft.schedule.type;
@@ -149,8 +148,7 @@ export function HabitDialog({ open, onClose, habit }: { open: boolean; onClose: 
         <Field label="مجال الحياة">
           <Select value={draft.areaId ?? ""} onChange={(e) => set({ areaId: e.target.value || null })}>
             <option value="">بدون</option>
-            {areas.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
-            {draft.areaId && !areas.some((a) => a.id === draft.areaId) && areaOf(draft.areaId) && <option value={draft.areaId}>{areaOf(draft.areaId)!.name}</option>}
+            <AreaOptions value={draft.areaId} />
           </Select>
         </Field>
       </div>
@@ -203,11 +201,12 @@ export function RoutineDialog({ open, onClose, routine }: { open: boolean; onClo
   const service = useHabitsService();
   const [name, setName] = useState(routine?.name ?? "روتين الصباح");
   const [timeOfDay, setTimeOfDay] = useState<TimeOfDay>(routine?.timeOfDay ?? "morning");
+  const [areaId, setAreaId] = useState<string | null>(routine?.areaId ?? null);
   const [steps, setSteps] = useState<Array<{ id?: string; title: string; minutes: number }>>(routine?.steps ?? [{ title: "", minutes: 5 }]);
   const update = (i: number, patch: Partial<{ title: string; minutes: number }>) => setSteps((s) => s.map((x, j) => (j === i ? { ...x, ...patch } : x)));
 
   const save = async () => {
-    await service.saveRoutine({ id: routine?.id, name: name.trim() || "روتين", timeOfDay, steps });
+    await service.saveRoutine({ id: routine?.id, name: name.trim() || "روتين", timeOfDay, areaId, steps });
     onClose();
   };
 
@@ -232,6 +231,12 @@ export function RoutineDialog({ open, onClose, routine }: { open: boolean; onClo
           </Select>
         </Field>
       </div>
+      <Field label="مجال الحياة">
+        <Select value={areaId ?? ""} onChange={(e) => setAreaId(e.target.value || null)}>
+          <option value="">بدون</option>
+          <AreaOptions value={areaId} />
+        </Select>
+      </Field>
       <Field label="الخطوات بالترتيب">
         <div className="space-y-2">
           {steps.map((s, i) => (

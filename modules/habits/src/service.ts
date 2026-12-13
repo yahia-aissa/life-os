@@ -77,10 +77,11 @@ export function createHabitsService(ctx: ModuleContext) {
       for (const h of STARTER_HABITS.filter((s) => names.includes(s.name))) await service.createHabit(h);
     },
 
-    async saveRoutine(input: { id?: string; name: string; timeOfDay: Routine["timeOfDay"]; steps: Array<Omit<RoutineStep, "id"> & { id?: string }> }) {
+    async saveRoutine(input: { id?: string; name: string; timeOfDay: Routine["timeOfDay"]; areaId?: string | null; steps: Array<Omit<RoutineStep, "id"> & { id?: string }> }) {
       const steps = input.steps.filter((s) => s.title.trim()).map((s) => ({ id: s.id ?? uuidv7(), title: s.title.trim(), minutes: Math.max(0, s.minutes) }));
-      if (input.id) return routines.update(input.id, { name: input.name, timeOfDay: input.timeOfDay, steps });
-      return routines.create({ name: input.name, timeOfDay: input.timeOfDay, steps, order: await routines.table.count() });
+      const areaId = input.areaId ?? null;
+      if (input.id) return routines.update(input.id, { name: input.name, timeOfDay: input.timeOfDay, areaId, steps });
+      return routines.create({ name: input.name, timeOfDay: input.timeOfDay, areaId, steps, order: await routines.table.count() });
     },
 
     async toggleStep(routine: Routine, date: string, stepId: string) {

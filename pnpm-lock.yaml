@@ -69,6 +69,9 @@ importers:
       '@life-os/module-analytics':
         specifier: workspace:*
         version: link:../../modules/analytics
+      '@life-os/module-areas':
+        specifier: workspace:*
+        version: link:../../modules/areas
       '@life-os/module-assistant':
         specifier: workspace:*
         version: link:../../modules/assistant
@@ -135,6 +138,25 @@ importers:
         version: 6.4.6(jiti@2.7.0)(lightningcss@1.33.0)
 
   modules/analytics:
+    dependencies:
+      '@life-os/kernel':
+        specifier: workspace:*
+        version: link:../../packages/kernel
+      '@life-os/ui':
+        specifier: workspace:*
+        version: link:../../packages/ui
+      zod:
+        specifier: ^3.25.0
+        version: 3.25.76
+    devDependencies:
+      '@types/react':
+        specifier: ^19.0.0
+        version: 19.3.3
+      react:
+        specifier: ^19.1.0
+        version: 19.3.1
+
+  modules/areas:
     dependencies:
       '@life-os/kernel':
         specifier: workspace:*
