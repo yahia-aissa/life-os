@@ -1,17 +1,31 @@
-import { defineModule, localDate, matchesSearch, metricsProvider } from "@life-os/kernel";
+import { defineModule, localDate, matchesSearch, metricsProvider, type AgendaItem, type EntityInfo } from "@life-os/kernel";
 import { z } from "zod";
+import { ancestors, signals } from "./engine";
 import { FocusGoalsWidget } from "./FocusGoalsWidget";
 import { GoalsPage } from "./GoalsPage";
-import { createGoalsService, goalProgress, goalsAreaItems, paceStatus } from "./service";
-import { GOAL_ENTITY, MODULE_ID, PROJECT_ENTITY } from "./types";
+import { currentPeriod, resolvePeriod } from "./periods";
+import { createGoalsService, goalsAreaItems, isOpen } from "./service";
+import { GOAL_ENTITY, GOAL_STATUS_LABEL, LEVEL_LABEL, MEASURE_LABEL, MODULE_ID, PROJECT_ENTITY, type Goal } from "./types";
+
+const goalInfo = (g: Goal): EntityInfo => ({ type: GOAL_ENTITY, id: g.id, title: g.title, icon: "goals", path: `/goals?id=${g.id}`, subtitle: `هدف ${LEVEL_LABEL[g.level]}`, done: g.status === "done" });
 
 export const goalsModule = defineModule({
   id: MODULE_ID,
   name: "الأهداف",
-  version: "0.1.0",
-  description: "الأهداف والنتائج الرئيسية والمشاريع",
+  version: "0.2.0",
+  description: "نظام الأهداف الهرمي: من رؤية الحياة إلى الأهداف السنوية والموسمية والشهرية والأسبوعية، مع المشاريع والمراجعات",
 
-  storage: { tables: { goals: "id, status, order", projects: "id, goalId, status" } },
+  storage: {
+    tables: {
+      goals: "id, status, order, parentId, periodId",
+      projects: "id, goalId, status",
+      periods: "id, kind, start",
+      focus: "id, periodId, goalId",
+      progress: "id, goalId, at",
+      changes: "id, goalId, at",
+      reviews: "id, periodId, date",
+    },
+  },
 
   nav: [{ label: "الأهداف", icon: "goals", path: "/goals", order: 40 }],
   routes: [{ path: "/goals", component: GoalsPage }],
@@ -20,20 +34,22 @@ export const goalsModule = defineModule({
   reviewQuestions: [
     { id: "goals-still", prompt: "هل ما زالت أهدافك الحالية مهمة لك؟ ماذا تغيّر؟", periods: ["weekly", "monthly"] },
     { id: "goals-next", prompt: "ما الخطوة الواحدة التي ستُحدث أكبر فرق في أهم هدف الأسبوع القادم؟", periods: ["weekly"] },
+    { id: "goals-period", prompt: "راجع أهداف الشهر في صفحة الأهداف (تبويب الفترات): ماذا اكتمل؟ وماذا تنقل إلى الشهر القادم؟", periods: ["monthly"] },
   ],
 
   metrics: (ctx) => {
     const service = createGoalsService(ctx);
     return metricsProvider(
-      () => service.goals.list(),
-      (goals, from, to) => {
-        const active = goals.filter((g) => g.status === "active");
-        const completed = goals.filter((g) => g.status === "done" && localDate(new Date(g.updatedAt)) >= from && localDate(new Date(g.updatedAt)) <= to);
+      () => service.loadEngine(),
+      ({ goals, engine }, from, to) => {
+        const active = goals.filter((g) => g.status === "active" && !g.archivedAt);
+        const measured = active.map((g) => ({ g, v: engine.progress(g).value })).filter((x) => x.v !== null);
+        const completed = goals.filter((g) => g.status === "done" && (g.completion?.at ?? localDate(new Date(g.updatedAt))) >= from && (g.completion?.at ?? localDate(new Date(g.updatedAt))) <= to);
         const byArea: Record<string, number> = {};
         for (const g of active) if (g.areaId) byArea[g.areaId] = (byArea[g.areaId] ?? 0) + 1;
         return {
-          metrics: active.length
-            ? [{ id: "goals-progress", label: "تقدم الأهداف", icon: "goals", value: Math.round(active.reduce((s, g) => s + goalProgress(g), 0) / active.length), format: "percent", byArea }]
+          metrics: measured.length
+            ? [{ id: "goals-progress", label: "متوسط تقدم الأهداف النشطة", icon: "goals", value: Math.round(measured.reduce((s, x) => s + x.v!, 0) / measured.length), format: "percent", byArea }]
             : [],
           highlights: completed.map((g) => `حققت هدف «${g.title}» 🎉`),
         };
@@ -41,9 +57,25 @@ export const goalsModule = defineModule({
     );
   },
 
+  /** Deadlines of open goals in the calendar (the goal itself stays in this module). */
+  agenda: (ctx) => {
+    const service = createGoalsService(ctx);
+    return {
+      items: async (from, to) =>
+        (await service.listGoals()).filter((g) => isOpen(g) && g.dueDate && g.dueDate >= from && g.dueDate <= to).map((g): AgendaItem => ({
+          key: `goal-due-${g.id}`, date: g.dueDate!, title: `موعد هدف: ${g.title}`, icon: "goals", path: `/goals?id=${g.id}`, ref: { type: GOAL_ENTITY, id: g.id },
+        })),
+    };
+  },
+
   areaItems: (ctx) => {
     const service = createGoalsService(ctx);
-    return { items: async () => goalsAreaItems(await service.goals.list(), await service.projects.list()) };
+    return {
+      items: async () => {
+        const { goals, engine } = await service.loadEngine();
+        return goalsAreaItems(goals, await service.projects.list(), engine);
+      },
+    };
   },
 
   entities: (ctx) => {
@@ -51,51 +83,132 @@ export const goalsModule = defineModule({
     return [
       {
         type: GOAL_ENTITY, label: "هدف", icon: "goals",
-        get: async (id) => { const g = await service.goals.get(id); return g && !g.deletedAt ? { type: GOAL_ENTITY, id, title: g.title, icon: "goals", path: "/goals", subtitle: "هدف" } : undefined; },
-        search: async (q, limit) => (await service.goals.list((g) => g.status !== "dropped" && matchesSearch(g.title, q))).slice(0, limit).map((g) => ({ type: GOAL_ENTITY, id: g.id, title: g.title, icon: "goals", path: "/goals", subtitle: "هدف" })),
+        get: async (id) => { const g = await service.getGoal(id); return g && !g.deletedAt ? goalInfo(g) : undefined; },
+        search: async (q, limit) => (await service.listGoals()).filter((g) => g.status !== "cancelled" && matchesSearch(g.title, q)).slice(0, limit).map(goalInfo),
       },
       {
         type: PROJECT_ENTITY, label: "مشروع", icon: "layers",
-        get: async (id) => { const p = await service.projects.get(id); return p && !p.deletedAt ? { type: PROJECT_ENTITY, id, title: p.title, icon: "layers", path: "/goals", subtitle: "مشروع", done: p.status === "done" } : undefined; },
-        search: async (q, limit) => (await service.projects.list((p) => matchesSearch(p.title, q))).slice(0, limit).map((p) => ({ type: PROJECT_ENTITY, id: p.id, title: p.title, icon: "layers", path: "/goals", subtitle: "مشروع", done: p.status === "done" })),
+        get: async (id) => { const p = await service.projects.get(id); return p && !p.deletedAt ? { type: PROJECT_ENTITY, id, title: p.title, icon: "layers", path: p.goalId ? `/goals?id=${p.goalId}&tab=execution` : "/goals", subtitle: "مشروع", done: p.status === "done" } : undefined; },
+        search: async (q, limit) => (await service.projects.list((p) => matchesSearch(p.title, q))).slice(0, limit).map((p) => ({ type: PROJECT_ENTITY, id: p.id, title: p.title, icon: "layers", path: p.goalId ? `/goals?id=${p.goalId}&tab=execution` : "/goals", subtitle: "مشروع", done: p.status === "done" })),
       },
     ];
   },
 
+  /**
+   * The public API of goals (assistant + other modules). Reading tools give the
+   * assistant what it needs to help plan; every tool that changes a goal is
+   * marked `mutates`, so the assistant asks the person before it runs.
+   */
   aiTools: (ctx) => {
     const service = createGoalsService(ctx);
+    const describe = async () => {
+      const [{ goals, engine }, projects, areas, rows] = await Promise.all([service.loadEngine(), service.projects.list(), ctx.areas.list({ includeArchived: true }), service.periodRows()]);
+      return { goals, engine, projects, areas, rows };
+    };
+    const brief = (g: Goal, d: Awaited<ReturnType<typeof describe>>) => {
+      const p = d.engine.progress(g);
+      const s = signals(g);
+      return {
+        id: g.id, title: g.title, level: LEVEL_LABEL[g.level], status: GOAL_STATUS_LABEL[g.status], priority: g.priority,
+        area: d.areas.find((a) => a.id === g.areaId)?.name, period: resolvePeriod(g.periodId, d.rows)?.label ?? null,
+        parentId: g.parentId, dueDate: g.dueDate, progress: p.value === null ? null : Math.round(p.value), measuredBy: MEASURE_LABEL[g.measure], howComputed: p.explanation,
+        flags: Object.entries(s).filter(([k, v]) => v === true && k !== "dueSoon").map(([k]) => k),
+        pinned: g.focus,
+      };
+    };
     return [
       {
         name: "goals_overview",
-        description: "أهداف المستخدم النشطة مع التقدم والنتائج الرئيسية وحالة الوتيرة والمشاريع",
+        description: "أهداف المستخدم المفتوحة (فكرة، مخطط، قيد التنفيذ، متوقف) بمستوياتها وفتراتها وتقدمها وطريقة احتسابه ومؤشراتها (متأخر، عقبة، يحتاج مراجعة، لم يُحدَّث)",
         mutates: false,
         input: z.object({}),
         execute: async () => {
-          const [goals, projects] = await Promise.all([service.goals.list((g) => g.status === "active"), service.projects.list()]);
-          const areas = await ctx.areas.list({ includeArchived: true });
-          return goals.map((g) => {
-            const progress = goalProgress(g);
-            return {
-              id: g.id, title: g.title, area: areas.find((a) => a.id === g.areaId)?.name, why: g.why, dueDate: g.dueDate, focus: g.focus,
-              progress: Math.round(progress), pace: paceStatus(g, progress),
-              keyResults: g.keyResults.map((k) => ({ id: k.id, title: k.title, current: k.current, target: k.target, unit: k.unit })),
-              projects: projects.filter((p) => p.goalId === g.id).map((p) => ({ id: p.id, title: p.title, status: p.status })),
-            };
-          });
+          const d = await describe();
+          return d.goals.filter(isOpen).map((g) => ({
+            ...brief(g, d), why: g.why,
+            keyResults: g.keyResults.map((k) => ({ id: k.id, title: k.title, current: k.current, target: k.target, unit: k.unit })),
+            projects: d.projects.filter((p) => p.goalId === g.id).map((p) => ({ id: p.id, title: p.title, status: p.status })),
+          }));
+        },
+      },
+      {
+        name: "goals_get",
+        description: "تفاصيل هدف واحد: مساره في الشجرة حتى أعلاه، أهدافه الفرعية، العقبات والحلول، المراحل، وآخر تحديثات التقدم",
+        mutates: false,
+        input: z.object({ goalId: z.string() }),
+        execute: async (input) => {
+          const { goalId } = input as { goalId: string };
+          const d = await describe();
+          const g = d.goals.find((x) => x.id === goalId);
+          if (!g || g.deletedAt) throw new Error("الهدف غير موجود");
+          return {
+            ...brief(g, d), description: g.description, why: g.why, outcome: g.outcome, successCriteria: g.successCriteria,
+            path: ancestors(d.goals, g.id).map((a) => a.title),
+            children: d.engine.children(g.id).map((c) => brief(c, d)),
+            obstacles: g.obstacles, milestones: g.milestones.map((m) => ({ title: m.title, done: m.done })),
+            recentProgress: (await service.progressHistory(g.id)).slice(0, 10).map((e) => ({ at: e.at, value: e.value, detail: e.detail })),
+          };
+        },
+      },
+      {
+        name: "goals_focus",
+        description: "أهداف التركيز في الفترة الحالية (السنة والفصل والشهر والأسبوع) مرتبة حسب الأولوية، والأهداف المثبتة",
+        mutates: false,
+        input: z.object({}),
+        execute: async () => {
+          const d = await describe();
+          const out: Record<string, unknown[]> = {};
+          for (const kind of ["year", "quarter", "month", "week"] as const) {
+            const pid = currentPeriod(kind);
+            const list = await service.focusList(pid);
+            out[resolvePeriod(pid, d.rows)!.label] = list.map((f) => d.goals.find((g) => g.id === f.goalId)).filter((g): g is Goal => !!g && !g.deletedAt).map((g) => brief(g, d));
+          }
+          return { periods: out, pinned: d.goals.filter((g) => g.focus && isOpen(g)).map((g) => brief(g, d)) };
         },
       },
       {
         name: "goals_update_key_result",
-        description: "تحديث القيمة الحالية لنتيجة رئيسية",
+        description: "تحديث القيمة الحالية لنتيجة رئيسية في هدف",
         mutates: true,
         input: z.object({ goalId: z.string(), keyResultId: z.string(), current: z.number() }),
         execute: async (input) => {
           const { goalId, keyResultId, current } = input as { goalId: string; keyResultId: string; current: number };
-          const g = await service.goals.get(goalId);
-          if (!g) throw new Error("goal not found");
-          return service.setKeyResult(g, keyResultId, current);
+          const progress = await service.setKeyResult(goalId, keyResultId, current);
+          return { progress };
+        },
+      },
+      {
+        name: "goals_update_value",
+        description: "تحديث القيمة الحالية لهدف يُقاس بقيمة عددية أو مدة أو عدد مرات",
+        mutates: true,
+        input: z.object({ goalId: z.string(), current: z.number() }),
+        execute: async (input) => {
+          const { goalId, current } = input as { goalId: string; current: number };
+          return { progress: await service.setMetricValue(goalId, current) };
+        },
+      },
+      {
+        name: "goals_create",
+        description: "إنشاء هدف جديد (أو هدف فرعي لهدف موجود عبر parentId). لا يُستعمل إلا بعد موافقة المستخدم على الصياغة.",
+        mutates: true,
+        input: z.object({
+          title: z.string().min(1),
+          description: z.string().optional(),
+          level: z.enum(["lifetime", "long", "annual", "quarterly", "seasonal", "monthly", "weekly", "custom"]).optional(),
+          parentId: z.string().optional(),
+          areaId: z.string().optional(),
+          dueDate: z.string().optional(),
+          why: z.string().optional(),
+        }),
+        execute: async (input) => {
+          const i = input as { title: string; description?: string; level?: Goal["level"]; parentId?: string; areaId?: string; dueDate?: string; why?: string };
+          const level = i.level ?? "custom";
+          const periodKind = ({ annual: "year", quarterly: "quarter", monthly: "month", weekly: "week" } as const)[level as "annual"];
+          const g = await service.saveGoal({ title: i.title, description: i.description, level, parentId: i.parentId ?? null, areaId: i.areaId ?? null, dueDate: i.dueDate ?? null, why: i.why, status: "planned", measure: "manual", periodId: periodKind ? currentPeriod(periodKind) : null });
+          return { id: g.id, title: g.title };
         },
       },
     ];
   },
 });
+

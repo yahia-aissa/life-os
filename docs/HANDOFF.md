@@ -55,6 +55,9 @@ Plain `pnpm dev` runs the local-only app (no account, no sync).
 - Conversations can be deleted (soft delete; spending kept).
 
 ## Open items (in the order the user was working)
+0. **Unpublished work, waiting for one combined release.** The user asked to finish all pending changes, then publish once.
+   - Branch `claude/goals-hierarchy` (built on `claude/life-vision`): Life Vision module (ADR-0008) + Hierarchical Goals (ADR-0009, `docs/specs/goals.md`).
+   - Ask the user before merging to `main` (merging deploys).
 1. **Friends' accounts.** The user wants friends (Telegram) to install the app, each with their own account.
    - Blocker: the default SMTP won't send confirmation mails to them.
    - Options put to the user, no answer yet:

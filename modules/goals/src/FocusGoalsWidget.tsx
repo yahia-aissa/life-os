@@ -1,29 +1,40 @@
-import { AppLink } from "@life-os/kernel/react";
-import { Card, CardHeader, Progress } from "@life-os/ui";
+import { AppLink, useLiveQuery } from "@life-os/kernel/react";
+import { Card, CardHeader } from "@life-os/ui";
+import { signals } from "./engine";
 import { useGoalsData } from "./hooks";
-import { paceStatus } from "./service";
+import { currentPeriod } from "./periods";
+import type { Goal } from "./types";
+import { GoalProgress } from "./ui";
 
+/** Today: the focus of this week/month (in order), then pinned goals, else active ones. */
 export function FocusGoalsWidget() {
-  const { data } = useGoalsData();
-  if (!data) return null;
-  const focus = data.views.filter((v) => v.goal.status === "active" && v.goal.focus).slice(0, 4);
-  const list = focus.length ? focus : data.views.filter((v) => v.goal.status === "active").slice(0, 3);
+  const { service, data } = useGoalsData();
+  const focus = useLiveQuery(async () => {
+    const ids: string[] = [];
+    for (const p of [currentPeriod("week"), currentPeriod("month"), currentPeriod("quarter"), currentPeriod("year")]) for (const f of await service.focusList(p)) if (!ids.includes(f.goalId)) ids.push(f.goalId);
+    return ids;
+  }, [service, data?.goals]);
+  if (!data || !focus) return null;
+  const open = (g: Goal | undefined): g is Goal => !!g && !g.deletedAt && !g.archivedAt && ["idea", "planned", "active", "paused"].includes(g.status);
+  const byId = new Map(data.goals.map((g) => [g.id, g]));
+  const chosen = [...focus.map((id) => byId.get(id)), ...data.goals.filter((g) => g.focus)].filter(open);
+  const list = [...new Map((chosen.length ? chosen : data.goals.filter((g) => open(g) && g.status === "active")).map((g) => [g.id, g])).values()].slice(0, 4);
   return (
     <Card>
       <CardHeader title="أهداف في التركيز" icon="goals" action={<AppLink to="/goals" className="text-xs text-accent">الأهداف</AppLink>} />
       {list.length === 0 ? (
         <AppLink to="/goals" className="block rounded-xl border border-dashed border-line p-4 text-center text-sm text-muted hover:text-accent">حدّد هدفك الأول ←</AppLink>
       ) : (
-        list.map((v) => {
-          const behind = paceStatus(v.goal, v.progress) === "behind";
+        list.map((g) => {
+          const late = signals(g).overdue;
           return (
-            <div key={v.goal.id} className="mb-4 last:mb-0">
-              <div className="mb-1.5 flex items-baseline justify-between gap-2 text-sm">
-                <span className="truncate">{v.goal.title}</span>
-                <span className={behind ? "shrink-0 text-xs text-warn" : "shrink-0 text-xs text-muted"}>{Math.round(v.progress)}%</span>
-              </div>
-              <Progress value={v.progress} tone={behind ? "warn" : "accent"} />
-            </div>
+            <AppLink key={g.id} to={`/goals?id=${g.id}`} className="mb-4 block last:mb-0">
+              <span className="mb-1.5 flex items-baseline justify-between gap-2 text-sm">
+                <span className="truncate hover:text-accent">{g.title}</span>
+                {late && <span className="shrink-0 text-[11px] text-warn">متأخر</span>}
+              </span>
+              <GoalProgress result={data.engine.progress(g)} />
+            </AppLink>
           );
         })
       )}
