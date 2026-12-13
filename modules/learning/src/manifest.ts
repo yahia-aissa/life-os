@@ -25,7 +25,20 @@ export const learningModule = defineModule({
     },
   },
 
-  nav: [{ label: "التعلم", icon: "learning", path: "/learning", order: 70 }],
+  nav: [{
+    label: "التعلم",
+    icon: "learning",
+    path: "/learning",
+    order: 10,
+    group: "knowledge",
+    keywords: ["كتاب", "دورة", "مهارة"],
+    children: [
+      { id: "all", label: "كل مصادر التعلم", path: "/learning" },
+      { id: "books", label: "المطالعة", path: "/learning?tab=books", icon: "book", keywords: ["كتب", "قراءة"] },
+      { id: "courses", label: "الدورات والمصادر", path: "/learning?tab=courses" },
+      { id: "skills", label: "المهارات", path: "/learning?tab=skills", icon: "growth" },
+    ],
+  }],
   routes: [{ path: "/learning", component: LearningPage }],
 
   reviewQuestions: [{ id: "learning-insight", prompt: "ما الفكرة الأهم التي تعلمتها، وكيف ستطبقها؟", periods: ["weekly", "monthly"] }],
@@ -57,12 +70,12 @@ export const learningModule = defineModule({
     const service = createLearningService(ctx);
     return [
       {
-        type: RESOURCE_ENTITY, label: "كتاب / دورة", icon: "book",
+        type: RESOURCE_ENTITY, label: "كتاب / دورة", plural: "مصادر التعلم", icon: "book",
         get: async (id) => { const r = await service.resources.get(id); return r && !r.deletedAt ? resourceInfo(r) : undefined; },
         search: async (q, limit) => (await service.resources.list((r) => matchesSearch(`${r.title} ${r.author}`, q))).slice(0, limit).map(resourceInfo),
       },
       {
-        type: SKILL_ENTITY, label: "مهارة", icon: "growth",
+        type: SKILL_ENTITY, label: "مهارة", plural: "المهارات", icon: "growth",
         get: async (id) => { const s = await service.skills.get(id); return s && !s.deletedAt ? { type: SKILL_ENTITY, id, title: s.name, icon: "growth", path: "/learning", subtitle: "مهارة" } : undefined; },
         search: async (q, limit) => (await service.skills.list((s) => matchesSearch(s.name, q))).slice(0, limit).map((s) => ({ type: SKILL_ENTITY, id: s.id, title: s.name, icon: "growth", path: "/learning", subtitle: "مهارة" })),
       },

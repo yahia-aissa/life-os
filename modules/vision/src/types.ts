@@ -250,15 +250,15 @@ export const SERVES = "serves";
 
 export type VisionTab = "home" | "mission" | "visions" | "self" | "values" | "roles" | "board" | "legacy" | "review";
 export const VISION_TABS: { value: VisionTab; label: string; icon: string }[] = [
-  { value: "home", label: "اللوحة", icon: "compass" },
-  { value: "mission", label: "الرسالة", icon: "quote" },
-  { value: "visions", label: "الرؤى", icon: "telescope" },
+  { value: "home", label: "النظرة العامة", icon: "compass" },
+  { value: "mission", label: "الرسالة الشخصية", icon: "quote" },
+  { value: "visions", label: "الرؤية المستقبلية", icon: "telescope" },
   { value: "self", label: "الهوية المنشودة", icon: "user" },
-  { value: "values", label: "القيم", icon: "star" },
-  { value: "roles", label: "الأدوار", icon: "users" },
+  { value: "values", label: "القيم والمبادئ", icon: "star" },
+  { value: "roles", label: "الأدوار الحياتية", icon: "users" },
   { value: "board", label: "لوحة الرؤية", icon: "image" },
   { value: "legacy", label: "الإرث والأثر", icon: "sprout" },
-  { value: "review", label: "المراجعة والسجل", icon: "history" },
+  { value: "review", label: "المراجعات الاستراتيجية", icon: "history" },
 ];
 
 declare module "@life-os/kernel" {

@@ -9,3 +9,5 @@ export * from "./repository";
 export * from "./backup";
 export * from "./areas";
 export * from "./reminders";
+export * from "./navigation";
+export * from "./pins";

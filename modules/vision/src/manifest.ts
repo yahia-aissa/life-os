@@ -2,7 +2,7 @@ import { defineModule, matchesSearch, type EntityInfo } from "@life-os/kernel";
 import { z } from "zod";
 import { MissionWidget } from "./MissionWidget";
 import { createVisionService, FUTURE_SELF_SHEET, horizonLabel, LEGACY_SHEET, MISSION_SHEET } from "./service";
-import { MODULE_ID, ROLE_ENTITY, VALUE_ENTITY, VISION_ENTITY, type CoreValue, type LifeRole, type Vision } from "./types";
+import { MODULE_ID, ROLE_ENTITY, VISION_TABS, VALUE_ENTITY, VISION_ENTITY, type CoreValue, type LifeRole, type Vision } from "./types";
 import { VisionPage } from "./VisionPage";
 
 const visionInfo = (v: Vision): EntityInfo => ({ type: VISION_ENTITY, id: v.id, title: v.title, icon: "telescope", path: `/vision?tab=visions&id=${v.id}`, subtitle: `رؤية · ${horizonLabel(v)}` });
@@ -31,7 +31,15 @@ export const visionModule = defineModule({
     },
   },
 
-  nav: [{ label: "رؤيتي", icon: "compass", path: "/vision", order: 38 }],
+  nav: [{
+    label: "رؤيتي",
+    icon: "compass",
+    path: "/vision",
+    order: 10,
+    group: "strategy",
+    keywords: ["الرسالة", "القيم", "الأدوار", "الرؤية"],
+    children: VISION_TABS.map((t) => ({ id: t.value, label: t.label, icon: t.icon, path: t.value === "home" ? "/vision" : `/vision?tab=${t.value}` })),
+  }],
   routes: [{ path: "/vision", component: VisionPage }],
   widgets: [{ id: "today-mission", title: "رسالتي", slots: ["today"], size: "full", order: 5, component: MissionWidget }],
 
@@ -41,17 +49,17 @@ export const visionModule = defineModule({
     const service = createVisionService(ctx);
     return [
       {
-        type: VISION_ENTITY, label: "رؤية", icon: "telescope",
+        type: VISION_ENTITY, label: "رؤية", plural: "الرؤى", icon: "telescope",
         get: async (id) => { const v = await service.visions.get(id); return v && !v.deletedAt ? visionInfo(v) : undefined; },
         search: async (q, limit) => (await service.listVisions()).filter((v) => matchesSearch(`${v.title} ${v.description}`, q)).slice(0, limit).map(visionInfo),
       },
       {
-        type: VALUE_ENTITY, label: "قيمة", icon: "star",
+        type: VALUE_ENTITY, label: "قيمة", plural: "القيم", icon: "star",
         get: async (id) => { const v = await service.values.get(id); return v && !v.deletedAt ? valueInfo(v) : undefined; },
         search: async (q, limit) => (await service.listValues()).filter((v) => matchesSearch(`${v.name} ${v.definition}`, q)).slice(0, limit).map(valueInfo),
       },
       {
-        type: ROLE_ENTITY, label: "دور", icon: "users",
+        type: ROLE_ENTITY, label: "دور", plural: "الأدوار", icon: "users",
         get: async (id) => { const r = await service.roles.get(id); return r && !r.deletedAt ? roleInfo(r) : undefined; },
         search: async (q, limit) => (await service.listRoles()).filter((r) => matchesSearch(`${r.name} ${r.description}`, q)).slice(0, limit).map(roleInfo),
       },

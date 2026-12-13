@@ -1,6 +1,6 @@
-import { addDays, areaDescendants, AREA_IMPORTANCE_LABEL, AREA_PRIORITY_LABEL, formatDay, localDate, type AreaItem, type AreaPriority, type LifeArea } from "@life-os/kernel";
-import { AppLink, useAreas, useKernel, useLiveQuery, useQueryParam } from "@life-os/kernel/react";
-import { BarChart, Button, Card, CardHeader, ChoiceChips, cn, EmptyState, EntityPicker, Icon, Input, LineChart, Progress, Signed, Switch, Textarea, useSortable, type PickableItem } from "@life-os/ui";
+import { addDays, areaDescendants, navPages, PAGE_ENTITY, AREA_IMPORTANCE_LABEL, AREA_PRIORITY_LABEL, formatDay, localDate, type AreaItem, type AreaPriority, type LifeArea } from "@life-os/kernel";
+import { AppLink, useAreas, useKernel, useLiveQuery, usePin, useQueryParam } from "@life-os/kernel/react";
+import { BarChart, Button, Card, CardHeader, ChoiceChips, cn, EmptyState, EntityPicker, Icon, Input, LineChart, PinToggle, Progress, Signed, Switch, Textarea, useSortable, type PickableItem } from "@life-os/ui";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { AreaDialog } from "./AreaDialog";
 import { useAreaItems, useAssessments } from "./hooks";
@@ -16,6 +16,7 @@ export function AreaDetail({ id }: { id: string }) {
   const [withSubs, setWithSubs] = useState(true);
   const allItems = useAreaItems();
   const assessments = useAssessments();
+  const pin = usePin({ type: "area", id });
 
   if (!area) {
     return (
@@ -53,6 +54,7 @@ export function AreaDetail({ id }: { id: string }) {
           <div className="flex basis-full gap-2 sm:basis-auto">
             <AppLink to="/areas?tab=wheel" className="inline-flex h-10 items-center gap-2 rounded-xl border border-line bg-surface-2 px-4 text-sm hover:bg-line"><Icon name="gauge" className="size-4" />قيّم</AppLink>
             <Button variant="subtle" onClick={() => setEditing(true)}><Icon name="edit" className="size-4" />تعديل</Button>
+            <PinToggle {...pin} label={area.name} className="h-10" />
           </div>
         </div>
       </header>
@@ -137,13 +139,37 @@ function Overview({ area, items, assessments, subs }: { area: LifeArea; items: A
         </Card>
       )}
 
-      {other.length > 0 && (
-        <Card>
-          <CardHeader title="عناصر أخرى مرتبطة" icon="link" />
-          <ul className="-mx-2">{other.map((i) => <ItemRow key={`${i.type}:${i.id}`} item={i} />)}</ul>
-        </Card>
-      )}
+      <LinkedPages area={area} items={other} />
     </div>
+  );
+}
+
+/**
+ * Pages and other linked things. Linking a page (e.g. a specialized module
+ * like Quran or finance) to an area is data — no module knows area names.
+ */
+function LinkedPages({ area, items }: { area: LifeArea; items: AreaItem[] }) {
+  const kernel = useKernel();
+  const [picking, setPicking] = useState(false);
+  const search = async (q: string): Promise<PickableItem[]> => (q.trim() ? (await kernel.entities.search(q, 60)).filter((e) => e.type === PAGE_ENTITY) : navPages([...kernel.nav]));
+  return (
+    <Card>
+      <CardHeader title="صفحات ووحدات وعناصر مرتبطة" icon="link" action={<Button size="sm" variant="ghost" onClick={() => setPicking(true)}><Icon name="plus" className="size-3.5" />ربط صفحة</Button>} />
+      {items.length === 0 ? (
+        <p className="text-sm text-faint">اربط بهذا المجال الصفحات التي تخدمه (مثل التعلم أو التقويم) لتصل إليها من هنا مباشرة.</p>
+      ) : (
+        <ul className="-mx-2">
+          {items.map((i) => (
+            <ItemRow
+              key={`${i.type}:${i.id}`}
+              item={i}
+              onUnlink={i.via === "link" && i.areaId === area.id ? () => void kernel.areas.unlink({ type: i.type, id: i.id }, area.id) : undefined}
+            />
+          ))}
+        </ul>
+      )}
+      {picking && <EntityPicker title={`ربط صفحة بـ«${area.name}»`} search={search} onClose={() => setPicking(false)} onPick={(e) => void kernel.areas.link({ type: e.type, id: e.id }, area.id)} />}
+    </Card>
   );
 }
 

@@ -486,13 +486,15 @@ export function SeasonDialog({ season, onClose }: { season?: PeriodRow; onClose:
   );
 }
 
-export function ProjectDialog({ project, goalId, onClose }: { project?: Project; goalId: string | null; onClose: () => void }) {
+export function ProjectDialog({ project, goalId, goals, onClose, onSaved }: { project?: Project; goalId: string | null; goals?: Goal[]; onClose: () => void; onSaved?: (id: string) => void }) {
   const service = useGoalsService();
   const [title, setTitle] = useState(project?.title ?? "");
+  const [goal, setGoal] = useState<string | null>(project ? project.goalId : goalId);
   const [status, setStatus] = useState<Project["status"]>(project?.status ?? "next");
   const [dueDate, setDueDate] = useState(project?.dueDate ?? "");
   const save = async () => {
-    await service.saveProject({ id: project?.id, goalId: project?.goalId ?? goalId, title, status, dueDate: dueDate || null });
+    const saved = await service.saveProject({ id: project?.id, goalId: goals ? goal : project?.goalId ?? goalId, title, status, dueDate: dueDate || null });
+    onSaved?.(saved.id);
     onClose();
   };
   return (
@@ -511,6 +513,14 @@ export function ProjectDialog({ project, goalId, onClose }: { project?: Project;
       <Field label="اسم المشروع"><Input autoFocus value={title} onChange={(e) => setTitle(e.target.value)} placeholder="مثال: ربط الدفع والشحن" /></Field>
       <Group label="الحالة"><ChoiceChips value={status} onChange={setStatus} items={[{ value: "next", label: "التالي" }, { value: "active", label: "قيد العمل" }, { value: "done", label: "منجز" }]} /></Group>
       <Field label="الموعد"><Input type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} /></Field>
+      {goals && (
+        <Field label="الهدف الذي يخدمه (اختياري)">
+          <Select value={goal ?? ""} onChange={(e) => setGoal(e.target.value || null)}>
+            <option value="">مشروع مستقل</option>
+            {goals.filter((g) => !g.deletedAt && (!g.archivedAt || g.id === goal)).map((g) => <option key={g.id} value={g.id}>{g.title}</option>)}
+          </Select>
+        </Field>
+      )}
     </Dialog>
   );
 }

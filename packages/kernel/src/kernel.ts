@@ -14,11 +14,13 @@ import type {
   EntityProvider,
   ModuleContext,
   ModuleManifest,
-  ModuleNavItem,
+  ModuleCommand,
   ModuleRoute,
   ModuleWidget,
   ReviewQuestion,
 } from "./module";
+import { navPages, normalizeNav, PAGE_ENTITY, searchPages, type NavEntry } from "./navigation";
+import { createPinsApi, PINS_SCHEMA, PINS_TABLE, type Pin, type PinsApi } from "./pins";
 import { createRepository, type BaseEntity } from "./repository";
 import { openDatabase, type Schema } from "./storage";
 
@@ -42,7 +44,12 @@ export interface Kernel {
   /** The person's life areas (built-in + their own), see ADR-0007. */
   readonly areas: AreasApi;
   readonly db: Dexie;
-  readonly nav: readonly (ModuleNavItem & { moduleId: string })[];
+  /** The navigation registry: every page, grouped and ordered (navigation.ts). */
+  readonly nav: readonly NavEntry[];
+  /** Quick actions of all modules, for the command palette. */
+  commands(): (ModuleCommand & { moduleId: string })[];
+  /** Quick-access shortcuts (references, not copies). */
+  readonly pins: PinsApi;
   readonly routes: readonly (ModuleRoute & { moduleId: string })[];
   widgets(slot: ModuleWidget["slots"][number]): (ModuleWidget & { moduleId: string })[];
   readonly reviewQuestions: readonly (ReviewQuestion & { moduleId: string })[];
@@ -130,6 +137,7 @@ export async function createKernel(options: KernelOptions): Promise<Kernel> {
     [LINKS_TABLE]: LINKS_SCHEMA,
     [ACTIVITY_TABLE]: ACTIVITY_SCHEMA,
     [AREAS_TABLE]: AREAS_SCHEMA,
+    [PINS_TABLE]: PINS_SCHEMA,
   };
   for (const m of modules) {
     for (const [local, spec] of Object.entries(m.storage?.tables ?? {})) {
@@ -195,7 +203,18 @@ export async function createKernel(options: KernelOptions): Promise<Kernel> {
     }
   }
 
-  const providers = modules.flatMap((m) => (m.entities?.(contexts.get(m.id)!) ?? []).map((p) => ({ ...p, moduleId: m.id })));
+  const nav = normalizeNav(modules.flatMap((m) => (m.nav ?? []).map((item) => ({ ...item, moduleId: m.id }))));
+  // pages are entities too: one search finds pages, goals, tasks… and areas can link to a page
+  const pageProvider: EntityProvider & { moduleId: string } = {
+    moduleId: "core",
+    type: PAGE_ENTITY,
+    label: "صفحة",
+    plural: "الصفحات والأقسام",
+    icon: "layers",
+    get: async (id) => navPages(nav).find((p) => p.id === id),
+    search: async (query, limit) => searchPages(nav, query, limit),
+  };
+  const providers = [pageProvider, ...modules.flatMap((m) => (m.entities?.(contexts.get(m.id)!) ?? []).map((p) => ({ ...p, moduleId: m.id })))];
   const metricProviders = modules.flatMap((m) => (m.metrics ? [{ moduleId: m.id, p: m.metrics(contexts.get(m.id)!) }] : []));
   const agendas = modules.flatMap((m) => (m.agenda ? [m.agenda(contexts.get(m.id)!)] : []));
   const reminderProviders = modules.flatMap((m) => (m.reminders ? [{ moduleId: m.id, p: m.reminders(contexts.get(m.id)!) }] : []));
@@ -211,7 +230,9 @@ export async function createKernel(options: KernelOptions): Promise<Kernel> {
     links,
     areas,
     db,
-    nav: modules.flatMap((m) => withId(m, m.nav)).sort((a, b) => a.order - b.order),
+    nav,
+    commands: () => modules.flatMap((m) => withId(m, m.commands?.(contexts.get(m.id)!))),
+    pins: createPinsApi(db.table<Pin, string>(PINS_TABLE)),
     routes: modules.flatMap((m) => withId(m, m.routes)),
     widgets: (slot) =>
       modules

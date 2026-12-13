@@ -51,8 +51,15 @@ export function GoalsPage() {
   const [tabParam, setTab] = useQueryParam("tab");
   const [periodParam, setPeriod] = useQueryParam("period");
   const [root, setRoot] = useQueryParam("root");
+  const [viewParam, setViewParam] = useQueryParam("view");
   const [stored, setPrefs] = usePref<ViewPrefs>("view", DEFAULT_PREFS);
-  const prefs: ViewPrefs = { ...DEFAULT_PREFS, ...stored, filters: { ...DEFAULT_FILTERS, ...stored.filters } };
+  const linkedView = VIEW_MODES.find((m) => m.value === viewParam)?.value;
+  // a link may ask for a view (e.g. the sidebar's "شجرة الأهداف"); choosing another view clears it
+  const prefs: ViewPrefs = { ...DEFAULT_PREFS, ...stored, ...(linkedView ? { mode: linkedView } : {}), filters: { ...DEFAULT_FILTERS, ...stored.filters } };
+  const savePrefs = (p: ViewPrefs) => {
+    setPrefs(p);
+    if (viewParam && p.mode !== linkedView) setViewParam(null);
+  };
   const [dialog, setDialog] = useState<{ type: "new"; defaults?: GoalDefaults } | { type: "move" | "complete"; goal: Goal } | null>(null);
 
   if (!data) return null;
@@ -75,16 +82,16 @@ export function GoalsPage() {
       <div className="mb-4 overflow-x-auto pb-1"><Tabs value={tab} onChange={(v) => setTab(v === "overview" ? null : v)} items={PAGE_TABS} /></div>
 
       {tab !== "reports" && (
-        <PeriodNavigator period={period} seasons={data.seasons} onChange={(x) => setPeriod(x ?? "all")} scope={prefs.filters.scope} onScope={(scope) => setPrefs({ ...prefs, filters: { ...prefs.filters, scope } })} />
+        <PeriodNavigator period={period} seasons={data.seasons} onChange={(x) => setPeriod(x ?? "all")} scope={prefs.filters.scope} onScope={(scope) => savePrefs({ ...prefs, filters: { ...prefs.filters, scope } })} />
       )}
 
-      {tab === "overview" && <Overview data={data} period={period} prefs={prefs} setPrefs={setPrefs} onOpen={open} onNew={() => newGoal(defaultsForPeriod())} onShowAll={(patch) => { setPrefs({ ...prefs, filters: { ...prefs.filters, ...patch } }); setTab("goals"); }} />}
+      {tab === "overview" && <Overview data={data} period={period} prefs={prefs} setPrefs={savePrefs} onOpen={open} onNew={() => newGoal(defaultsForPeriod())} onShowAll={(patch) => { savePrefs({ ...prefs, filters: { ...prefs.filters, ...patch } }); setTab("goals"); }} />}
       {tab === "goals" && (
         <GoalsBrowser
           data={data}
           period={period}
           prefs={prefs}
-          setPrefs={setPrefs}
+          setPrefs={savePrefs}
           rootId={root}
           onFocusBranch={setRoot}
           onOpen={open}

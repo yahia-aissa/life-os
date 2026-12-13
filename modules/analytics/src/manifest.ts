@@ -11,6 +11,6 @@ export const analyticsModule = defineModule({
   name: "التحليلات",
   version: "0.1.0",
   description: "قياس التقدم عبر كل الوحدات",
-  nav: [{ label: "التحليلات", icon: "chart", path: "/analytics", order: 90 }],
+  nav: [{ label: "التحليلات", icon: "chart", path: "/analytics", order: 20, group: "insights", keywords: ["إحصاءات", "تقارير"] }],
   routes: [{ path: "/analytics", component: AnalyticsPage }],
 });

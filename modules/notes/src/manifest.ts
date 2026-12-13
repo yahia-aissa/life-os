@@ -14,7 +14,7 @@ export const notesModule = defineModule({
 
   storage: { tables: { notes: "id, updatedAt, pinned, inbox" } },
 
-  nav: [{ label: "الملاحظات", icon: "notebook", path: "/notes", order: 50 }],
+  nav: [{ label: "الملاحظات", icon: "notebook", path: "/notes", order: 20, group: "knowledge", keywords: ["ملاحظة", "فكرة"] }],
   routes: [{ path: "/notes", component: NotesPage }],
 
   metrics: (ctx) => {
@@ -28,10 +28,18 @@ export const notesModule = defineModule({
   entities: (ctx) => {
     const service = createNotesService(ctx);
     return [{
-      type: NOTE_ENTITY, label: "ملاحظة", icon: "notebook",
+      type: NOTE_ENTITY, label: "ملاحظة", plural: "الملاحظات", icon: "notebook",
       get: async (id) => { const n = await service.notes.get(id); return n && !n.deletedAt ? info(n) : undefined; },
       search: async (q, limit) =>
         (await service.notes.list((n) => matchesSearch(`${n.title} ${n.text}`, q))).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, limit).map(info),
+    }];
+  },
+
+  commands: (ctx) => {
+    const service = createNotesService(ctx);
+    return [{
+      id: "new-note", label: "ملاحظة جديدة", icon: "notebook", needsText: true, keywords: ["ملاحظة", "فكرة"],
+      run: async ({ text }) => `/notes?id=${(await service.create({ title: text })).id}`,
     }];
   },
 

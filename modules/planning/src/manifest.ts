@@ -1,5 +1,6 @@
 import { defineModule, localDate, matchesSearch, metricsProvider } from "@life-os/kernel";
 import { z } from "zod";
+import { parseQuickAdd } from "./quick-add";
 import { createTasksService, selectTasks, morningSummary } from "./service";
 import { TasksPage } from "./TasksPage";
 import { TodayTasksWidget } from "./TodayTasksWidget";
@@ -22,7 +23,7 @@ export const planningModule = defineModule({
     },
   },
 
-  nav: [{ label: "المهام", icon: "tasks", path: "/tasks", order: 10 }],
+  nav: [{ label: "المهام", icon: "tasks", path: "/tasks", order: 20, group: "execution", keywords: ["مهمة"] }],
   routes: [{ path: "/tasks", component: TasksPage }],
   widgets: [
     { id: "today-tasks", title: "مهام اليوم", slots: ["today"], size: "lg", order: 10, component: TodayTasksWidget },
@@ -79,12 +80,25 @@ export const planningModule = defineModule({
       subtitle: t.status === "done" ? "منجزة" : t.dueDate ? `مهمة · ${t.dueDate}` : "مهمة",
     });
     return [{
-      type: "task", label: "مهمة", icon: "tasks",
+      type: "task", label: "مهمة", plural: "المهام", icon: "tasks",
       get: async (id) => { const t = await service.repo.get(id); return t && !t.deletedAt ? info(t) : undefined; },
       search: async (q, limit) =>
         (await service.repo.list((t) => matchesSearch(t.title, q)))
           .sort((a, b) => (a.status === b.status ? b.updatedAt.localeCompare(a.updatedAt) : a.status === "todo" ? -1 : 1))
           .slice(0, limit).map(info),
+    }];
+  },
+
+  commands: (ctx) => {
+    const service = createTasksService(ctx);
+    return [{
+      id: "new-task", label: "مهمة جديدة", icon: "tasks", needsText: true, keywords: ["مهمة"],
+      // same parsing as the quick-add box: "غداً"، "#وسم"، "!1"…
+      run: async ({ text }) => {
+        const parsed = parseQuickAdd(text);
+        await service.create({ ...parsed, title: parsed.title || text });
+        return "/tasks";
+      },
     }];
   },
 

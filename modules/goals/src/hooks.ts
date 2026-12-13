@@ -100,3 +100,19 @@ export interface ViewPrefs {
   focusLimit: number;
 }
 export const DEFAULT_PREFS: ViewPrefs = { mode: "grid", sort: "order", filters: DEFAULT_FILTERS, focusLimit: 3 };
+
+/** Every project with its tasks and progress, read live from their sources. */
+export function useProjects() {
+  const service = useGoalsService();
+  const kernel = useKernel();
+  return useLiveQuery(async () => {
+    const projects = (await service.projects.list()).sort((a, b) => a.order - b.order || a.createdAt.localeCompare(b.createdAt));
+    const out: ProjectView[] = [];
+    for (const p of projects) {
+      const links = await kernel.links.to({ type: PROJECT_ENTITY, id: p.id }, "belongs");
+      const tasks = (await Promise.all(links.map((l) => kernel.entities.resolve({ type: l.sourceType, id: l.sourceId })))).filter((x): x is EntityInfo => !!x);
+      out.push({ project: p, tasks, progress: projectProgress(p, tasks) });
+    }
+    return out;
+  }, [service, kernel]);
+}

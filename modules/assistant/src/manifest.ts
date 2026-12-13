@@ -22,7 +22,7 @@ export const assistantModule = defineModule({
     },
   },
 
-  nav: [{ label: "المساعد", icon: "sparkles", path: "/assistant", order: 100 }],
+  nav: [{ label: "المساعد الذكي", icon: "sparkles", path: "/assistant", order: 10, group: "system", keywords: ["ذكاء", "مساعد"] }],
   routes: [{ path: "/assistant", component: AssistantPage }],
   widgets: [{ id: "ask", title: "اسأل المساعد", slots: ["today"], size: "full", order: 1, component: AskWidget }],
 

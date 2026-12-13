@@ -1,5 +1,5 @@
 import { localDate } from "@life-os/kernel";
-import { useKernel, useLiveQuery, useModuleContext } from "@life-os/kernel/react";
+import { useKernel, useLiveQuery, useModuleContext, useQueryParam } from "@life-os/kernel/react";
 import { Badge, Button, Card, CardHeader, ChoiceChips, cn, Dialog, EmptyState, Field, Icon, Input, PageHeader, Progress, Ring, Tabs, Textarea } from "@life-os/ui";
 import { useMemo, useState } from "react";
 import { booksFinishedIn, coverHue, createLearningService, minutesIn, readingPace } from "./service";
@@ -31,7 +31,10 @@ export function Cover({ r, className }: { r: Pick<Resource, "title" | "kind">; c
 
 export function LearningPage() {
   const { service, data } = useLearning();
-  const [view, setView] = useState<View>("all");
+  // the view lives in the address (?tab=) so the sidebar and search can open it directly
+  const [tabParam, setTabParam] = useQueryParam("tab");
+  const view: View = (["books", "courses", "skills"] as const).find((v) => v === tabParam) ?? "all";
+  const setView = (v: View) => setTabParam(v === "all" ? null : v);
   const [adding, setAdding] = useState(false);
   const [logging, setLogging] = useState<Resource | null>(null);
   const [skillEdit, setSkillEdit] = useState<Skill | "new" | null>(null);

@@ -111,3 +111,24 @@ export function AreaOptions({ value }: { value?: string | null }) {
     </>
   );
 }
+
+/** The current path + query, live (for highlighting the active page). */
+export function useLocationHref(): string {
+  const nav = useContext(NavigationContext);
+  return useSyncExternalStore(nav.subscribe, nav.href);
+}
+
+/**
+ * Is this item in quick access? `toggle` pins or unpins it. The shortcut is a
+ * reference to the item itself, never a copy.
+ */
+export function usePin(ref: { type: string; id: string } | null): { pinned: boolean; toggle: () => Promise<void> } {
+  const kernel = useKernel();
+  const pinned = useLiveQuery(async () => (ref ? kernel.pins.isPinned(ref) : false), [kernel, ref?.type, ref?.id]) ?? false;
+  const toggle = useCallback(async () => {
+    if (!ref) return;
+    if (await kernel.pins.isPinned(ref)) await kernel.pins.unpin(ref);
+    else await kernel.pins.pin(ref);
+  }, [kernel, ref?.type, ref?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  return { pinned, toggle };
+}

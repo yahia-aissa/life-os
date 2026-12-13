@@ -534,7 +534,7 @@ export function goalsAreaItems(goals: Goal[], projectsList: Project[], engine: E
   for (const p of projectsList) {
     const goal = p.goalId ? byId.get(p.goalId) : undefined;
     if (p.deletedAt || !goal?.areaId) continue;
-    out.push({ areaId: goal.areaId, type: PROJECT_ENTITY, id: p.id, title: p.title, icon: "layers", path: `/goals?id=${goal.id}&tab=execution`, subtitle: `مشروع · ${goal.title}`, status: p.status, done: p.status === "done", date: p.dueDate ?? undefined });
+    out.push({ areaId: goal.areaId, type: PROJECT_ENTITY, id: p.id, title: p.title, icon: "layers", path: `/projects?id=${p.id}`, subtitle: `مشروع · ${goal.title}`, status: p.status, done: p.status === "done", date: p.dueDate ?? undefined });
   }
   return out;
 }

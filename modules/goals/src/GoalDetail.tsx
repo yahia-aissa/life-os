@@ -1,12 +1,13 @@
 import { formatDay } from "@life-os/kernel";
-import { AppLink, useKernel, useLiveQuery } from "@life-os/kernel/react";
-import { Badge, Button, Card, Checkbox, cn, EntityPicker, Icon, IconBubble, Input, Progress, Tabs } from "@life-os/ui";
+import { AppLink, useKernel, useLiveQuery, usePin } from "@life-os/kernel/react";
+import { Badge, Button, Card, Checkbox, cn, EntityPicker, Icon, IconBubble, Input, PinToggle, Progress, Tabs } from "@life-os/ui";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { CompleteDialog, GoalDialog, MoveDialog, ProjectDialog } from "./dialogs";
+import { ProjectRow } from "./ProjectRow";
 import { ancestors, childLevel, daysLeftText, krProgress, signals } from "./engine";
-import { useGoalLinks, useGoalsService, type GoalsData, type ProjectView } from "./hooks";
+import { useGoalLinks, useGoalsService, type GoalsData } from "./hooks";
 import { currentPeriod, resolvePeriod } from "./periods";
-import { GOAL_ENTITY, GOAL_STATUS_LABEL, KINDS, LEVEL_LABEL, MEASURE_LABEL, METHODS, PRIORITY_LABEL, PROJECT_ENTITY, PROJECT_STATUS_LABEL, type Goal, type Project } from "./types";
+import { GOAL_ENTITY, GOAL_STATUS_LABEL, KINDS, LEVEL_LABEL, MEASURE_LABEL, METHODS, PRIORITY_LABEL, PROJECT_ENTITY, type Goal, type Project } from "./types";
 import { AreaTag, GoalProgress, PriorityBadge, SectionTitle, SignalBadges, StatusBadge } from "./ui";
 
 type Tab = "overview" | "children" | "execution" | "details" | "history";
@@ -16,6 +17,7 @@ export function GoalDetail({ goalId, data, onBack, onOpen, initialTab }: { goalI
   const service = useGoalsService();
   const kernel = useKernel();
   const links = useGoalLinks(goalId);
+  const pin = usePin({ type: GOAL_ENTITY, id: goalId });
   const goal = data.goals.find((g) => g.id === goalId);
   const deleted = useLiveQuery(async () => (goal ? null : (await service.deletedGoals()).find((g) => g.id === goalId) ?? null), [goal, goalId, service]);
   const [tab, setTab] = useState<Tab>(initialTab === "execution" ? "execution" : "overview");
@@ -111,6 +113,7 @@ export function GoalDetail({ goalId, data, onBack, onOpen, initialTab }: { goalI
           <Button size="sm" variant="ghost" onClick={() => act(() => service.addFocus(focusPeriod, goal.id), `أُضيف إلى تركيز ${resolvePeriod(focusPeriod, seasons)?.label ?? ""}`)}><Icon name="compass" className="size-3.5" />إلى التركيز</Button>
           <Button size="sm" variant="ghost" onClick={() => setDialog("child")}><Icon name="plus" className="size-3.5" />هدف فرعي</Button>
           <Button size="sm" variant="ghost" onClick={() => setDialog("move")}><Icon name="share" className="size-3.5" />نقل</Button>
+          <PinToggle {...pin} label={goal.title} />
           <MoreActions goal={goal} onCopied={(id) => { onOpen(id); setNotice("أُنشئت نسخة جديدة بتقدم من الصفر."); }} onDeleted={onBack} act={act} />
         </div>
         {notice && <p role="status" className="mt-3 rounded-xl bg-accent/10 px-3 py-2 text-xs">{notice}</p>}
@@ -433,50 +436,6 @@ function Execution({ goal, links, onLink }: { goal: Goal; links: Links; onLink: 
       </Card>
       {projectDialog && <ProjectDialog key={projectDialog === "new" ? "new" : projectDialog.id} project={projectDialog === "new" ? undefined : projectDialog} goalId={goal.id} onClose={() => setProjectDialog(null)} />}
     </div>
-  );
-}
-
-function ProjectRow({ view, onEdit }: { view: ProjectView; onEdit: () => void }) {
-  const kernel = useKernel();
-  const [open, setOpen] = useState(view.project.status !== "done");
-  const [text, setText] = useState("");
-  const { project, tasks, progress } = view;
-  const done = tasks.filter((t) => t.done).length;
-  const addTask = async (e: FormEvent) => {
-    e.preventDefault();
-    if (!text.trim()) return;
-    const task = await kernel.runTool<{ id: string }>("planning_create_task", { title: text.trim() });
-    await kernel.links.link({ type: "task", id: task.id }, { type: PROJECT_ENTITY, id: project.id }, "belongs");
-    setText("");
-  };
-  return (
-    <li className="py-3">
-      <div className="flex items-center gap-3">
-        <button type="button" onClick={() => setOpen(!open)} className="flex min-w-0 flex-1 items-center gap-3 text-start" aria-expanded={open}>
-          <span className={cn("size-2.5 shrink-0 rounded-full", project.status === "done" ? "bg-accent" : project.status === "active" ? "bg-warn" : "bg-line")} />
-          <span className="truncate text-sm font-medium">{project.title}</span>
-        </button>
-        <span className="hidden text-xs text-muted sm:inline">{done} / {tasks.length} مهمة</span>
-        {progress === null ? <span className="text-[11px] text-faint">بلا مهام</span> : <Progress value={progress} className="w-20" />}
-        <Badge>{PROJECT_STATUS_LABEL[project.status]}</Badge>
-        <Button variant="ghost" size="icon" className="size-7" onClick={onEdit} aria-label={`تعديل المشروع ${project.title}`}><Icon name="edit" className="size-3.5" /></Button>
-      </div>
-      {open && (
-        <div className="mt-2 ps-5">
-          <ul className="space-y-1">
-            {tasks.map((t) => (
-              <li key={t.id} className="flex items-center gap-2 text-sm">
-                <Checkbox checked={!!t.done} onChange={(v) => kernel.runTool("planning_set_done", { taskId: t.id, done: v })} label={t.title} />
-                <span className={cn(t.done && "text-faint line-through")}>{t.title}</span>
-              </li>
-            ))}
-          </ul>
-          {project.status !== "done" && (
-            <form onSubmit={addTask} className="mt-2"><Input value={text} onChange={(e) => setText(e.target.value)} placeholder="+ مهمة جديدة في هذا المشروع" className="h-9 border-dashed text-xs" /></form>
-          )}
-        </div>
-      )}
-    </li>
   );
 }
 

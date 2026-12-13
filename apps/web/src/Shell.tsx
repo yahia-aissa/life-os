@@ -1,138 +1,175 @@
-import { useKernel } from "@life-os/kernel/react";
+import { findActive } from "@life-os/kernel";
+import { AppLink, useKernel, useLocationHref } from "@life-os/kernel/react";
 import { cn, Icon } from "@life-os/ui";
 import { Link, Outlet } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useMirrorStatus } from "./cloudMirror";
 import { CommandPalette } from "./CommandPalette";
 import { useDesktopInstall } from "./desktop";
 import { CLOUD } from "./cloud/config";
 import { useSyncStatus } from "./cloud/sync";
+import { NavContent, useTip } from "./nav/NavContent";
+import { setNavPrefs, useNavPrefs, useWideScreen } from "./nav/prefs";
 import { dismissToast, requestOsPermission, useOsStatus, useReminderPrefs, useToasts } from "./notifications";
 
-function useNavItems() {
-  const kernel = useKernel();
-  return [
-    { label: "اليوم", icon: "home", path: "/", moduleId: "core" },
-    ...kernel.nav,
-  ];
-}
-
-const NAV_LINK = "flex items-center gap-3 rounded-2xl px-3 py-2.5 text-[13.5px] text-muted transition-colors hover:bg-surface-2 hover:text-ink";
-const NAV_ACTIVE = "!bg-[image:var(--grad-accent)] !text-on-grad font-semibold shadow-[0_10px_28px_-12px_rgb(238_131_80/0.85)]";
-
-/** Items shown in the phone's bottom bar (the rest live under "المزيد"). */
-const MOBILE_PRIMARY = ["/", "/tasks", "/habits", "/journal"];
+/** Pages kept in the phone's bottom bar (registry ids); everything else is in the menu. */
+const MOBILE_PRIMARY = ["today", "tasks", "habits", "journal"];
 
 export function Shell() {
-  const items = useNavItems();
+  const kernel = useKernel();
+  const href = useLocationHref();
   const [palette, setPalette] = useState(false);
-  const [more, setMore] = useState(false);
+  const [menu, setMenu] = useState(false);
+  const [prefs, setPrefs] = useNavPrefs();
+  const wide = useWideScreen();
+  const compact = prefs.compact ?? !wide;
+  const [tip, tipNode] = useTip();
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         setPalette((p) => !p);
+      } else if ((e.ctrlKey || e.metaKey) && e.key === "\\") {
+        e.preventDefault();
+        setNavPrefs({ compact: !compact });
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  }, [compact]);
 
-  const primary = items.filter((i) => MOBILE_PRIMARY.includes(i.path));
-  const secondary = [...items.filter((i) => !MOBILE_PRIMARY.includes(i.path)), { label: "الإعدادات", icon: "settings", path: "/settings", moduleId: "core" }];
+  // leaving a page closes the phone menu
+  useEffect(() => {
+    setMenu(false);
+  }, [href]);
+
+  const primary = MOBILE_PRIMARY.map((id) => kernel.nav.find((e) => e.id === id)).filter((e) => !!e);
+  const { entry: active } = findActive([...kernel.nav], href);
+  const extras = (
+    <>
+      <NotificationNudge />
+      <DesktopInstall />
+    </>
+  );
 
   return (
     <div className="flex min-h-dvh">
-      {/* Sidebar — sits on the start (right) side in RTL */}
-      <aside className="sticky top-0 hidden h-dvh w-64 shrink-0 flex-col border-e border-line bg-[var(--sidebar)] px-4 py-6 backdrop-blur-2xl md:flex">
-        <div className="mb-7 flex items-center gap-3 px-1">
-          <div className="grid size-10 place-items-center rounded-2xl bg-[image:var(--grad-accent)] text-on-grad shadow-[0_10px_30px_-10px_rgb(238_131_80/0.9)]">
-            <Icon name="sparkles" className="size-5" />
-          </div>
-          <div>
-            <p className="font-display text-[15px] font-semibold leading-tight">نظام حياتي</p>
-            <p className="text-[11px] text-faint">Life OS</p>
-          </div>
-        </div>
-        <button type="button" onClick={() => setPalette(true)} className="mb-5 flex h-10 items-center gap-2 rounded-2xl border border-line bg-field px-3 text-xs text-faint transition-colors hover:border-accent/40">
-          <Icon name="search" className="size-4" />
-          <span className="flex-1 text-start">بحث أو انتقال…</span>
-          <kbd className="rounded bg-surface-2 px-1.5 text-[10px]">Ctrl K</kbd>
-        </button>
-        <nav className="flex flex-col gap-0.5 overflow-y-auto" aria-label="التنقل الرئيسي">
-          {items.map((item) => (
-            <Link
-              key={item.path}
-              to={item.path}
-              activeOptions={{ exact: item.path === "/" }}
-              className={NAV_LINK}
-              activeProps={{ className: NAV_ACTIVE }}
-            >
-              <Icon name={item.icon} />
-              {item.label}
-            </Link>
-          ))}
-        </nav>
-        <div className="mt-auto space-y-2 pb-2 pt-4">
-          <NotificationNudge />
-          <DesktopInstall />
-        </div>
-        <Link
-          to="/settings"
-          className={NAV_LINK}
-          activeProps={{ className: NAV_ACTIVE }}
-        >
-          <Icon name="settings" />
-          الإعدادات
-        </Link>
-        <StorageStatus />
+      {/* Sidebar — on the start (right) side in RTL */}
+      <aside
+        className={cn("sticky top-0 hidden h-dvh shrink-0 flex-col border-e border-line bg-[var(--sidebar)] py-5 backdrop-blur-2xl transition-[width] duration-200 ease-out motion-reduce:transition-none md:flex", compact ? "w-[76px] px-3" : "w-64 px-4")}
+        aria-label="الشريط الجانبي"
+      >
+        <NavContent
+          compact={compact}
+          tip={tip}
+          onSearch={() => setPalette(true)}
+          top={
+            <div className={cn("mb-4 flex items-center gap-3 px-1", compact && "flex-col gap-2 px-0")}>
+              <div className="grid size-10 shrink-0 place-items-center rounded-2xl bg-[image:var(--grad-accent)] text-on-grad shadow-[0_10px_30px_-10px_rgb(238_131_80/0.9)]">
+                <Icon name="sparkles" className="size-5" />
+              </div>
+              {!compact && (
+                <div className="min-w-0 flex-1">
+                  <p className="font-display text-[15px] font-semibold leading-tight">نظام حياتي</p>
+                  <p className="text-[11px] text-faint">Life OS</p>
+                </div>
+              )}
+              <button
+                type="button"
+                onClick={() => setPrefs({ compact: !compact })}
+                aria-label={compact ? "توسيع الشريط الجانبي" : "تصغير الشريط الجانبي"}
+                aria-expanded={!compact}
+                title={`${compact ? "توسيع" : "تصغير"} الشريط الجانبي (Ctrl \\)`}
+                className="grid size-8 place-items-center rounded-xl text-faint outline-none transition-colors hover:bg-surface-2 hover:text-ink focus-visible:ring-2 focus-visible:ring-accent/50"
+              >
+                <Icon name={compact ? "sidebar-expand" : "sidebar-collapse"} className="size-[18px]" />
+              </button>
+            </div>
+          }
+          footer={
+            <>
+              {!compact && extras}
+            </>
+          }
+        />
+        {!compact && <StorageStatus />}
       </aside>
 
       <main className="min-w-0 flex-1 px-4 pb-32 pt-6 md:px-10 md:pb-12 md:pt-9">
         <Outlet />
       </main>
 
-      {/* Bottom navigation on phones */}
+      {/* Phones: bottom bar for the daily pages + a side menu with everything */}
       <nav
         className="glass fixed inset-x-3 bottom-[max(env(safe-area-inset-bottom),0.75rem)] z-20 flex justify-around rounded-[26px] border border-line px-2 py-2 shadow-[0_20px_50px_-20px_rgb(0_0_0/0.9)] md:hidden"
         aria-label="التنقل السفلي"
       >
         {primary.map((item) => (
-          <Link
-            key={item.path}
+          <AppLink
+            key={item.id}
             to={item.path}
-            activeOptions={{ exact: item.path === "/" }}
-            onClick={() => setMore(false)}
-            className="flex min-w-14 flex-col items-center gap-1 rounded-2xl px-2 py-1.5 text-[11px] text-muted"
-            activeProps={{ className: "!bg-accent/15 !text-accent font-semibold" }}
+            aria-current={active?.id === item.id ? "page" : undefined}
+            className={cn("flex min-w-14 flex-col items-center gap-1 rounded-2xl px-2 py-1.5 text-[11px] text-muted", active?.id === item.id && "bg-accent/15 font-semibold text-accent")}
           >
             <Icon name={item.icon} />
             {item.label}
-          </Link>
+          </AppLink>
         ))}
-        <button type="button" onClick={() => setMore((m) => !m)} aria-expanded={more} className={cn("flex min-w-14 flex-col items-center gap-1 rounded-2xl px-2 py-1.5 text-[11px]", more ? "bg-accent/15 text-accent" : "text-muted")}>
-          <Icon name="more" />
-          المزيد
+        <button
+          type="button"
+          onClick={() => setMenu(true)}
+          aria-expanded={menu}
+          aria-controls="mobile-menu"
+          className={cn("flex min-w-14 flex-col items-center gap-1 rounded-2xl px-2 py-1.5 text-[11px]", menu || (active && !MOBILE_PRIMARY.includes(active.id)) ? "bg-accent/15 text-accent" : "text-muted")}
+        >
+          <Icon name="menu" />
+          القائمة
         </button>
       </nav>
-      {more && (
-        <div className="fixed inset-0 z-10 bg-black/40 backdrop-blur-[2px] md:hidden" onClick={() => setMore(false)}>
-          <div className="glass absolute inset-x-3 bottom-24 grid grid-cols-3 gap-2 rounded-3xl border border-line p-3 shadow-[0_30px_70px_-20px_rgb(0_0_0/0.9)]" onClick={(e) => e.stopPropagation()}>
-            <button type="button" onClick={() => { setMore(false); setPalette(true); }} className="flex flex-col items-center gap-1.5 rounded-2xl p-3 text-xs text-muted hover:bg-surface-2">
-              <Icon name="search" />بحث
-            </button>
-            {secondary.map((item) => (
-              <Link key={item.path} to={item.path} onClick={() => setMore(false)} className="flex flex-col items-center gap-1.5 rounded-2xl p-3 text-xs text-muted hover:bg-surface-2" activeProps={{ className: "!text-accent !bg-accent/10" }}>
-                <Icon name={item.icon} />
-                {item.label}
-              </Link>
-            ))}
-          </div>
-        </div>
-      )}
+      {menu && <MobileMenu onClose={() => setMenu(false)} onSearch={() => { setMenu(false); setPalette(true); }} extras={extras} />}
+      {tipNode}
       <CommandPalette open={palette} onClose={() => setPalette(false)} />
       <Toasts />
+    </div>
+  );
+}
+
+/** The phone's side menu: the same navigation content as the sidebar. */
+function MobileMenu({ onClose, onSearch, extras }: { onClose: () => void; onSearch: () => void; extras: ReactNode }) {
+  const panel = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", onKey);
+    panel.current?.querySelector<HTMLElement>("[data-nav-item]")?.focus();
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+  return (
+    <div className="fixed inset-0 z-30 bg-black/45 backdrop-blur-[2px] md:hidden" onClick={onClose}>
+      <div
+        ref={panel}
+        id="mobile-menu"
+        role="dialog"
+        aria-modal="true"
+        aria-label="القائمة"
+        onClick={(e) => e.stopPropagation()}
+        className="glass absolute inset-y-0 start-0 flex w-[86%] max-w-xs flex-col border-e border-line px-4 pb-[max(env(safe-area-inset-bottom),1rem)] pt-5 shadow-[0_30px_70px_-20px_rgb(0_0_0/0.9)] motion-safe:animate-[lifeos-slide-in_200ms_ease-out]"
+      >
+        <NavContent
+          compact={false}
+          onNavigate={onClose}
+          onSearch={onSearch}
+          top={
+            <div className="mb-3 flex items-center gap-3 px-1">
+              <div className="grid size-9 place-items-center rounded-2xl bg-[image:var(--grad-accent)] text-on-grad"><Icon name="sparkles" className="size-[18px]" /></div>
+              <p className="flex-1 font-display text-[15px] font-semibold">نظام حياتي</p>
+              <button type="button" onClick={onClose} aria-label="إغلاق القائمة" className="grid size-8 place-items-center rounded-xl text-muted hover:bg-surface-2 hover:text-ink"><Icon name="close" className="size-4" /></button>
+            </div>
+          }
+          footer={extras}
+        />
+        <StorageStatus />
+      </div>
     </div>
   );
 }

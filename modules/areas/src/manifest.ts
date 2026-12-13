@@ -12,13 +12,24 @@ export const areasModule = defineModule({
 
   storage: { tables: { assessments: "id, date" } },
 
-  nav: [{ label: "مجالات الحياة", icon: "grid", path: "/areas", order: 39 }],
+  nav: [{
+    label: "مجالات الحياة",
+    icon: "grid",
+    path: "/areas",
+    order: 20,
+    group: "strategy",
+    keywords: ["مجال", "عجلة الحياة"],
+    children: [
+      { id: "areas", label: "المجالات", path: "/areas" },
+      { id: "wheel", label: "عجلة الحياة", path: "/areas?tab=wheel", icon: "gauge" },
+    ],
+  }],
   routes: [{ path: "/areas", component: AreasPage }],
 
   reviewQuestions: [{ id: "areas-wheel", prompt: "قيّم رضاك عن مجالات حياتك في «عجلة الحياة». أي مجال تريد أن تمنحه اهتماماً أكبر الشهر القادم؟", periods: ["monthly"] }],
 
   entities: (ctx) => [{
-    type: AREA_ENTITY, label: "مجال حياة", icon: "grid",
+    type: AREA_ENTITY, label: "مجال حياة", plural: "مجالات الحياة", icon: "grid",
     get: async (id) => {
       const a = await ctx.areas.get(id);
       return a ? { type: AREA_ENTITY, id, title: a.name, icon: a.icon, path: `/areas?id=${id}`, subtitle: "مجال حياة" } : undefined;

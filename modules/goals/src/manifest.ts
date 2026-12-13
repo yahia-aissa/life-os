@@ -3,11 +3,12 @@ import { z } from "zod";
 import { ancestors, signals } from "./engine";
 import { FocusGoalsWidget } from "./FocusGoalsWidget";
 import { GoalsPage } from "./GoalsPage";
+import { ProjectsPage } from "./ProjectsPage";
 import { currentPeriod, resolvePeriod } from "./periods";
 import { createGoalsService, goalsAreaItems, isOpen } from "./service";
 import { GOAL_ENTITY, GOAL_STATUS_LABEL, LEVEL_LABEL, MEASURE_LABEL, MODULE_ID, PROJECT_ENTITY, type Goal } from "./types";
 
-const goalInfo = (g: Goal): EntityInfo => ({ type: GOAL_ENTITY, id: g.id, title: g.title, icon: "goals", path: `/goals?id=${g.id}`, subtitle: `هدف ${LEVEL_LABEL[g.level]}`, done: g.status === "done" });
+const goalInfo = (g: Goal): EntityInfo => ({ type: GOAL_ENTITY, id: g.id, title: g.title, icon: "goals", path: `/goals?id=${g.id}`, subtitle: `هدف · ${LEVEL_LABEL[g.level]}`, done: g.status === "done" });
 
 export const goalsModule = defineModule({
   id: MODULE_ID,
@@ -27,8 +28,41 @@ export const goalsModule = defineModule({
     },
   },
 
-  nav: [{ label: "الأهداف", icon: "goals", path: "/goals", order: 40 }],
-  routes: [{ path: "/goals", component: GoalsPage }],
+  nav: [
+    {
+      label: "الأهداف",
+      icon: "goals",
+      path: "/goals",
+      order: 30,
+      group: "strategy",
+      keywords: ["هدف", "سنوي", "شهري", "أسبوعي", "OKR"],
+      children: [
+        { id: "overview", label: "لوحة الأهداف", path: "/goals" },
+        { id: "all", label: "كل الأهداف", path: "/goals?tab=goals" },
+        { id: "tree", label: "شجرة الأهداف", path: "/goals?tab=goals&view=tree", icon: "layers" },
+        { id: "periods", label: "الفترات والمراجعات", path: "/goals?tab=periods", icon: "calendar", keywords: ["موسم", "رمضان", "مراجعة"] },
+        { id: "reports", label: "تقارير الأهداف", path: "/goals?tab=reports", icon: "chart" },
+      ],
+    },
+    { id: "projects", label: "المشاريع", icon: "layers", path: "/projects", order: 10, group: "execution", keywords: ["مشروع"] },
+  ],
+  routes: [
+    { path: "/goals", component: GoalsPage },
+    { path: "/projects", component: ProjectsPage },
+  ],
+  commands: (ctx) => {
+    const service = createGoalsService(ctx);
+    return [
+      {
+        id: "new-goal", label: "هدف جديد", icon: "goals", needsText: true, keywords: ["هدف"],
+        run: async ({ text }) => `/goals?id=${(await service.saveGoal({ title: text, level: "annual", periodId: currentPeriod("year"), status: "planned" })).id}`,
+      },
+      {
+        id: "new-project", label: "مشروع جديد", icon: "layers", needsText: true, keywords: ["مشروع"],
+        run: async ({ text }) => `/projects?id=${(await service.saveProject({ goalId: null, title: text })).id}`,
+      },
+    ];
+  },
   widgets: [{ id: "focus-goals", title: "أهداف في التركيز", slots: ["today"], size: "md", order: 30, component: FocusGoalsWidget }],
 
   reviewQuestions: [
@@ -82,14 +116,14 @@ export const goalsModule = defineModule({
     const service = createGoalsService(ctx);
     return [
       {
-        type: GOAL_ENTITY, label: "هدف", icon: "goals",
+        type: GOAL_ENTITY, label: "هدف", plural: "الأهداف", icon: "goals",
         get: async (id) => { const g = await service.getGoal(id); return g && !g.deletedAt ? goalInfo(g) : undefined; },
         search: async (q, limit) => (await service.listGoals()).filter((g) => g.status !== "cancelled" && matchesSearch(g.title, q)).slice(0, limit).map(goalInfo),
       },
       {
-        type: PROJECT_ENTITY, label: "مشروع", icon: "layers",
-        get: async (id) => { const p = await service.projects.get(id); return p && !p.deletedAt ? { type: PROJECT_ENTITY, id, title: p.title, icon: "layers", path: p.goalId ? `/goals?id=${p.goalId}&tab=execution` : "/goals", subtitle: "مشروع", done: p.status === "done" } : undefined; },
-        search: async (q, limit) => (await service.projects.list((p) => matchesSearch(p.title, q))).slice(0, limit).map((p) => ({ type: PROJECT_ENTITY, id: p.id, title: p.title, icon: "layers", path: p.goalId ? `/goals?id=${p.goalId}&tab=execution` : "/goals", subtitle: "مشروع", done: p.status === "done" })),
+        type: PROJECT_ENTITY, label: "مشروع", plural: "المشاريع", icon: "layers",
+        get: async (id) => { const p = await service.projects.get(id); return p && !p.deletedAt ? { type: PROJECT_ENTITY, id, title: p.title, icon: "layers", path: `/projects?id=${p.id}`, subtitle: "مشروع", done: p.status === "done" } : undefined; },
+        search: async (q, limit) => (await service.projects.list((p) => matchesSearch(p.title, q))).slice(0, limit).map((p) => ({ type: PROJECT_ENTITY, id: p.id, title: p.title, icon: "layers", path: `/projects?id=${p.id}`, subtitle: "مشروع", done: p.status === "done" })),
       },
     ];
   },

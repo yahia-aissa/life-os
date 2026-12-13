@@ -14,7 +14,7 @@ export const calendarModule = defineModule({
 
   storage: { tables: { events: "id, date, updatedAt", settings: "id" } },
 
-  nav: [{ label: "التقويم", icon: "calendar", path: "/calendar", order: 20 }],
+  nav: [{ label: "التقويم والبرنامج", icon: "calendar", path: "/calendar", order: 30, group: "execution", keywords: ["تقويم", "موعد", "حدث", "برنامج", "صلاة"] }],
   routes: [{ path: "/calendar", component: CalendarPage }],
   widgets: [{ id: "today-schedule", title: "جدول اليوم", slots: ["today"], size: "md", order: 15, component: TodayScheduleWidget }],
 
@@ -59,7 +59,7 @@ export const calendarModule = defineModule({
     const service = createCalendarService(ctx);
     const info = (e: { id: string; title: string; date: string }) => ({ type: EVENT_ENTITY, id: e.id, title: e.title, icon: "calendar", path: "/calendar", subtitle: `حدث · ${e.date}` });
     return [{
-      type: EVENT_ENTITY, label: "حدث", icon: "calendar",
+      type: EVENT_ENTITY, label: "حدث", plural: "المواعيد والأحداث", icon: "calendar",
       get: async (id) => { const e = await service.events.get(id); return e && !e.deletedAt ? info(e) : undefined; },
       search: async (q, limit) => (await service.events.list((e) => matchesSearch(e.title, q))).sort((a, b) => b.date.localeCompare(a.date)).slice(0, limit).map(info),
     }];

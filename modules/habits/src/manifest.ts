@@ -21,7 +21,7 @@ export const habitsModule = defineModule({
     },
   },
 
-  nav: [{ label: "العادات", icon: "habits", path: "/habits", order: 30 }],
+  nav: [{ label: "العادات والروتين", icon: "habits", path: "/habits", order: 40, group: "execution", keywords: ["عادة", "روتين"] }],
   routes: [{ path: "/habits", component: HabitsPage }],
   widgets: [{ id: "today-habits", title: "عادات اليوم", slots: ["today"], size: "md", order: 20, component: TodayHabitsWidget }],
 
@@ -84,7 +84,7 @@ export const habitsModule = defineModule({
     const service = createHabitsService(ctx);
     const info = (h: { id: string; name: string; icon: string } & Parameters<typeof scheduleLabel>[0]) => ({ type: "habit", id: h.id, title: h.name, icon: h.icon, path: "/habits", subtitle: `عادة · ${scheduleLabel(h)}` });
     return [{
-      type: "habit", label: "عادة", icon: "habits",
+      type: "habit", label: "عادة", plural: "العادات", icon: "habits",
       get: async (id) => { const h = await service.habits.get(id); return h && !h.deletedAt ? info(h) : undefined; },
       search: async (q, limit) => (await service.habits.list((h) => !h.archivedAt && matchesSearch(h.name, q))).slice(0, limit).map(info),
     }];

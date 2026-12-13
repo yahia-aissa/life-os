@@ -13,7 +13,7 @@ export const reviewsModule = defineModule({
 
   storage: { tables: { reviews: "id, [period+start], start, status" } },
 
-  nav: [{ label: "المراجعات", icon: "layers", path: "/reviews", order: 80 }],
+  nav: [{ label: "المراجعات", icon: "history", path: "/reviews", order: 10, group: "insights", keywords: ["مراجعة", "أسبوعية", "شهرية"] }],
   routes: [{ path: "/reviews", component: ReviewsPage }],
   widgets: [{ id: "review-due", title: "المراجعة", slots: ["today"], size: "full", order: 5, component: ReviewDueWidget }],
 

@@ -10,6 +10,7 @@ import { AccountCard } from "./cloud/AccountCard";
 import { CLOUD } from "./cloud/config";
 import { useAccount } from "./cloud/client";
 import { useTheme, type Theme } from "./theme";
+import { useNavPrefs } from "./nav/prefs";
 
 const LAST_BACKUP_KEY = "life-os:last-backup";
 
@@ -35,7 +36,7 @@ export function SettingsPage() {
   const [mirror] = useMirrorStatus();
   const counts = useLiveQuery(() => tableCounts(kernel.db), [kernel]);
 
-  const totals = kernel.modules.map((m) => {
+  const totals = kernel.modules.filter((m) => m.storage?.tables).map((m) => {
     const prefix = `${m.id.replace(/-/g, "_")}_`;
     const n = Object.entries(counts ?? {})
       .filter(([t]) => t.startsWith(prefix))
@@ -156,6 +157,7 @@ export function SettingsPage() {
       <RemindersCard />
 
       <ThemeCard />
+      <NavigationCard />
 
       <DesktopCard />
 
@@ -204,6 +206,33 @@ function DesktopCard() {
       {state === "unavailable" && (
         <p className="mt-3 text-sm text-muted">التثبيت كتطبيق متاح من تطبيق Claude لسطح المكتب: افتح هذه الصفحة هناك ثم اضغط «ثبّت كتطبيق».</p>
       )}
+    </Card>
+  );
+}
+
+/** Sidebar layout on this device; the shortcuts themselves are data and follow the account. */
+function NavigationCard() {
+  const [prefs, setPrefs] = useNavPrefs();
+  const kernel = useKernel();
+  const pins = useLiveQuery(() => kernel.pins.list(), [kernel]);
+  return (
+    <Card>
+      <CardHeader title="الشريط الجانبي" icon="layers" />
+      <div className="space-y-4 text-sm">
+        <div role="group" aria-label="حجم الشريط الجانبي" className="space-y-1.5">
+          <span className="block text-xs font-semibold">الحجم</span>
+          <ChoiceChips<"auto" | "full" | "compact">
+            value={prefs.compact === null ? "auto" : prefs.compact ? "compact" : "full"}
+            onChange={(v) => setPrefs({ compact: v === "auto" ? null : v === "compact" })}
+            items={[{ value: "auto", label: "تلقائي" }, { value: "full", label: "كامل" }, { value: "compact", label: "أيقونات فقط" }]}
+          />
+          <span className="block text-[11px] text-muted">«تلقائي» يصغّره على الشاشات المتوسطة. اختصار التبديل: Ctrl \</span>
+        </div>
+        <Switch checked={!prefs.quickHidden} onChange={(v) => setPrefs({ quickHidden: !v })} label={`إظهار «الوصول السريع» (${pins?.length ?? 0} اختصارات)`} />
+        {prefs.closedGroups.length > 0 && (
+          <Button size="sm" variant="ghost" onClick={() => setPrefs({ closedGroups: [] })}>فتح كل المجموعات المطوية</Button>
+        )}
+      </div>
     </Card>
   );
 }

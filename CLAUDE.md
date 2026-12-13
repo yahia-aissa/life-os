@@ -2,6 +2,12 @@
 
 **Start here:** read `docs/HANDOFF.md` — current state, servers, and open items.
 
+**Before any change:** read `docs/ARCHITECTURE.md` (module map, single sources of truth, relations) and
+`docs/NAVIGATION.md` (pages and groups). Find the module that owns the data you touch and extend it —
+never build a parallel system (a second tasks list, a copy of goals, another search engine, a hard-coded menu).
+If a change needs a data migration or moves data between modules, write the proposal (why, impact, plan,
+rollback) and wait for the user's approval.
+
 Life OS is a personal operating system (tasks, goals, habits, learning, notes,
 reviews, analytics, AI assistant). Arabic-first, RTL, web + mobile, local-first.
 
@@ -42,6 +48,16 @@ docs/             ARCHITECTURE.md, MVP.md, adr/
 11. Never return a value from a `useEffect` arrow except a cleanup function
     (e.g. `scrollIntoView` returns a Promise in modern browsers). Debounced saves must
     flush on unmount, never just clear the timer.
+12. **One source of truth per entity.** Other modules show it by reference (`entities`, links, `areaItems`),
+    never by copying rows. Relations stay optional (a goal/project/task may stand alone); prevent cycles and
+    handle missing references when reading.
+13. **Navigation is declared, not hand-written.** Pages come from `manifest.nav` (`group`, `children` = tabs as
+    `?tab=` links, `match` for old paths). The sidebar, phone menu, Ctrl+K and shortcuts read `kernel.nav` —
+    never add a page to `Shell.tsx`/`CommandPalette.tsx` directly. Don't list unimplemented features. (ADR-0010)
+14. **Protect user data.** No hard deletes, no id changes, no destructive migrations without approval; old rows
+    are normalized on read (see `modules/goals/src/service.ts` `normalizeGoal`). Backups must keep working:
+    every new table is a `storage.tables` entry (or a documented kernel table). No fake data or numbers, no
+    buttons that do nothing.
 
 ## UI rules
 - All UI text in Arabic. `dir="rtl"` is global.
@@ -54,16 +70,20 @@ docs/             ARCHITECTURE.md, MVP.md, adr/
 - Numbers use Latin digits (`-u-nu-latn`).
 
 ## Adding a module (checklist)
-1. Copy the structure of `modules/planning`: `types.ts → service.ts (+ .test.ts) → hooks.ts → components → manifest.ts → index.ts`.
-2. Declare tables in `manifest.storage.tables` (first index must be `id`).
-3. Plug into the extension points that apply: `entities` (search/linking), `agenda` (calendar),
-   `metrics` (reviews/analytics), `aiTools` (assistant + other modules), `widgets` (Today),
-   `reviewQuestions`. See docs/ARCHITECTURE.md.
-4. Add it to `apps/web/src/modules.ts`. Nothing else in the app changes.
-5. Write tests for the service and for any event the module publishes or consumes.
-6. Run `pnpm verify`.
+1. Check docs/ARCHITECTURE.md first: does an existing module already own this data? Extend it instead.
+2. Copy the structure of `modules/planning`: `types.ts → service.ts (+ .test.ts) → hooks.ts → components → manifest.ts → index.ts`.
+3. Declare tables in `manifest.storage.tables` (first index must be `id`).
+4. Declare its pages in `nav` with the right `group` (no group = specialized module, e.g. Quran, finance)
+   and `children` for its tabs; read tabs from `?tab=`. See docs/NAVIGATION.md.
+5. Plug into the extension points that apply: `entities` (search/linking/pinning, with `plural`), `commands`
+   (Ctrl+K quick actions), `agenda` (calendar), `metrics` (reviews/analytics), `aiTools` (assistant + other
+   modules), `widgets` (Today), `reviewQuestions`, `areaItems`. Link to life areas by id or link, never by name.
+6. Add it to `apps/web/src/modules.ts`. Nothing else in the app changes.
+7. Write tests for the service and for any event the module publishes or consumes.
+8. Run `pnpm verify`, then check the pages in a browser (desktop, phone, light and dark).
 
 ## Workflow
-Spec first (`docs/specs/<module>.md`), then plan, then small steps with tests.
+Review the architecture, then spec first (`docs/specs/<module>.md`), then plan, then small steps with tests.
+Keep docs/ARCHITECTURE.md and docs/NAVIGATION.md true to what is implemented (mark planned work as planned).
 Record significant decisions as a new ADR in `docs/adr/`. Do not reopen
 decisions recorded in an ADR without being asked.

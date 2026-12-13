@@ -13,7 +13,7 @@ export const journalModule = defineModule({
 
   storage: { tables: { entries: "id, date, updatedAt" } },
 
-  nav: [{ label: "اليوميات", icon: "edit", path: "/journal", order: 60 }],
+  nav: [{ label: "اليوميات", icon: "edit", path: "/journal", order: 30, group: "knowledge", keywords: ["تأمل", "مذكرات"] }],
   routes: [{ path: "/journal", component: JournalPage }],
   widgets: [{ id: "today-journal", title: "يومياتك", slots: ["today"], size: "md", order: 40, component: TodayJournalWidget }],
 

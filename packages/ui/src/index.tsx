@@ -80,6 +80,12 @@ import {
   GripVertical,
   RotateCcw,
   Gauge,
+  Pin,
+  PinOff,
+  PanelRightClose,
+  PanelRightOpen,
+  ChevronDown,
+  Menu,
 } from "lucide-react";
 import {
   forwardRef,
@@ -176,6 +182,12 @@ const icons: Record<string, LucideIcon> = {
   "shield": ShieldCheck,
   "sprout": Sprout,
   "telescope": Telescope,
+  "pin": Pin,
+  "pin-off": PinOff,
+  "sidebar-collapse": PanelRightClose,
+  "sidebar-expand": PanelRightOpen,
+  "chevron-down": ChevronDown,
+  "menu": Menu,
 };
 
 export function Icon({ name, className }: { name: string; className?: string }) {
@@ -851,3 +863,24 @@ export function AutoSaveTextarea({ value, onSave, className, ...props }: Omit<Te
 }
 
 export { dictationSupported, pickVoice, speak, speakableText, speechChunks, speechOutputSupported, stopSpeaking, unlockSpeech, useDictation, useSpeaking } from "./speech";
+
+/**
+ * Pin / unpin an item to the sidebar's quick access. Pair it with
+ * `usePin(ref)` from @life-os/kernel/react: `<PinToggle {...usePin(ref)} label="…" />`.
+ */
+export function PinToggle({ pinned, toggle, label, className }: { pinned: boolean; toggle: () => unknown; label: string; className?: string }) {
+  return (
+    <Button
+      size="sm"
+      variant="ghost"
+      className={className}
+      aria-pressed={pinned}
+      title={pinned ? "إزالة من الوصول السريع (لا يحذف العنصر)" : "تثبيت في الوصول السريع"}
+      aria-label={pinned ? `إزالة ${label} من الوصول السريع` : `تثبيت ${label} في الوصول السريع`}
+      onClick={() => void toggle()}
+    >
+      <Icon name={pinned ? "pin-off" : "pin"} className="size-3.5" />
+      {pinned ? "مثبّت" : "تثبيت"}
+    </Button>
+  );
+}

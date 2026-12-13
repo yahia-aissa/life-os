@@ -2,6 +2,7 @@ import type { z } from "zod";
 import type { EventBus, EventHandler, EventName } from "./events";
 import type { AreaItem, AreaItemsProvider, AreasApi } from "./areas";
 import type { LinksApi } from "./links";
+import type { NavChild, NavGroupId } from "./navigation";
 import type { Repository, BaseEntity } from "./repository";
 import type { Table } from "dexie";
 
@@ -24,8 +25,34 @@ export interface ModuleNavItem {
   /** Icon name from the design system's icon set (lucide) */
   icon: string;
   path: string;
-  /** Lower comes first */
+  /** Lower comes first (within its group) */
   order: number;
+  /** Stable id for shortcuts and saved sidebar state (default: the path without "/"). */
+  id?: string;
+  /** Functional group in the sidebar (navigation.ts). Without one, the page is listed with the specialized modules. */
+  group?: NavGroupId;
+  /** Sections of the page (its tabs) — shown under the page when it is open, and found by the search. */
+  children?: NavChild[];
+  /** Other path prefixes that belong to this page (e.g. an old route kept for links). */
+  match?: string[];
+  /** Can be pinned to quick access (default true). */
+  pinnable?: boolean;
+  /** Extra words the search should match. */
+  keywords?: string[];
+}
+
+/**
+ * A quick action for the command palette ("مهمة جديدة: …"). `run` receives the
+ * text typed in the palette and may return a path to open afterwards.
+ */
+export interface ModuleCommand {
+  id: string;
+  label: string;
+  icon: string;
+  keywords?: string[];
+  /** true when the typed text is required (it becomes the title) */
+  needsText?: boolean;
+  run(input: { text: string }): Promise<string | void>;
 }
 
 export interface ModuleRoute {
@@ -89,6 +116,8 @@ export interface EntityProvider {
   type: string;
   /** Arabic singular label, e.g. "ملاحظة" */
   label: string;
+  /** Arabic plural, used as a heading for grouped search results, e.g. "الملاحظات" */
+  plural?: string;
   icon: string;
   get(id: string): Promise<EntityInfo | undefined>;
   /** Arabic-normalized search; empty query returns recent items. */
@@ -225,6 +254,7 @@ export interface ModuleManifest {
 
   storage?: ModuleStorage;
   nav?: ModuleNavItem[];
+  commands?: (ctx: ModuleContext) => ModuleCommand[];
   routes?: ModuleRoute[];
   widgets?: ModuleWidget[];
   reviewQuestions?: ReviewQuestion[];
