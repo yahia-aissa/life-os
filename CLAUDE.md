@@ -1,5 +1,7 @@
 # CLAUDE.md — Rules for AI agents working on Life OS
 
+**Start here:** read `docs/HANDOFF.md` — current state, servers, and open items.
+
 Life OS is a personal operating system (tasks, goals, habits, learning, notes,
 reviews, analytics, AI assistant). Arabic-first, RTL, web + mobile, local-first.
 
