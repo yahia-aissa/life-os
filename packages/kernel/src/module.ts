@@ -203,6 +203,8 @@ export interface ModuleContext {
   areas: AreasApi;
   /** Everything that belongs to an area, from every module (same as `kernel.areaItems`). */
   areaItems(): Promise<AreaItem[]>;
+  /** Title, icon and path of any module's entity (same as `kernel.entities.resolve`). */
+  resolve(ref: { type: string; id: string }): Promise<EntityInfo | undefined>;
   /** Raw access to this module's own tables only. */
   table<T>(localName: string): Table<T, string>;
   /** Run another module's public tool (same as `kernel.runTool`). */

@@ -163,6 +163,7 @@ export async function createKernel(options: KernelOptions): Promise<Kernel> {
   let areaItemsImpl: () => Promise<AreaItem[]> = async () => {
     throw new Error("kernel not ready");
   };
+  let resolveImpl: (ref: { type: string; id: string }) => Promise<EntityInfo | undefined> = async () => undefined;
   for (const m of modules) {
     const own = new Set(Object.keys(m.storage?.tables ?? {}));
     const table = <T,>(local: string) => {
@@ -177,6 +178,7 @@ export async function createKernel(options: KernelOptions): Promise<Kernel> {
       links,
       areas,
       areaItems: () => areaItemsImpl(),
+      resolve: (ref) => resolveImpl(ref),
       table,
       runTool: <T,>(name: string, input: unknown) => runToolImpl(name, input) as Promise<T>,
       repository: <T extends BaseEntity>(local: string, entityType: string) =>
@@ -336,5 +338,6 @@ export async function createKernel(options: KernelOptions): Promise<Kernel> {
   };
   runToolImpl = (name, input) => kernel.runTool(name, input);
   areaItemsImpl = () => kernel.areaItems();
+  resolveImpl = (ref) => kernel.entities.resolve(ref);
   return kernel;
 }

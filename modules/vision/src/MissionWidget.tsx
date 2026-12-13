@@ -14,12 +14,12 @@ export function MissionWidget() {
           <Icon name="quote" className="mb-1 inline size-4 text-accent" /> {statement.mission}
         </p>
       ) : (
-        <AppLink to="/vision" className="block rounded-xl bg-surface-2 p-3 text-sm text-muted transition-colors hover:bg-line">
+        <AppLink to="/vision?tab=mission" className="block rounded-xl bg-surface-2 p-3 text-sm text-muted transition-colors hover:bg-line">
           اكتب رسالتك في الحياة: جملة تذكّرك كل صباح لماذا تفعل ما تفعل.
         </AppLink>
       )}
       {statement.values.length > 0 && (
-        <p className="mt-3 text-xs text-muted">قيمي: {statement.values.map((v) => v.name).join(" · ")}</p>
+        <p className="mt-3 text-xs text-muted">قيمي: {statement.values.join(" · ")}</p>
       )}
     </Card>
   );

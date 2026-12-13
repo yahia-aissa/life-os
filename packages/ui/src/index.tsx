@@ -8,6 +8,13 @@
 import { clsx, type ClassValue } from "clsx";
 import {
   ArrowUpRight,
+  History,
+  Hourglass,
+  ImageIcon,
+  Maximize2,
+  Mountain,
+  ShieldCheck,
+  Telescope,
   Bell,
   BookOpen,
   Bot,
@@ -161,6 +168,14 @@ const icons: Record<string, LucideIcon> = {
   "grip": GripVertical,
   "restore": RotateCcw,
   "gauge": Gauge,
+  "image": ImageIcon,
+  "history": History,
+  "hourglass": Hourglass,
+  "maximize": Maximize2,
+  "mountain": Mountain,
+  "shield": ShieldCheck,
+  "sprout": Sprout,
+  "telescope": Telescope,
 };
 
 export function Icon({ name, className }: { name: string; className?: string }) {
@@ -800,6 +815,38 @@ export function RadarChart({ axes, series, max = 10, size = 260, ariaLabel }: { 
         );
       })}
     </svg>
+  );
+}
+
+/* ---------------------------------------------------------------------------
+ * A text the person writes and revisits: saved when leaving the field and
+ * when the component unmounts (navigating away), never lost on a timer.
+ * Edits from another device show up while the field is not focused.
+ * ------------------------------------------------------------------------- */
+export function AutoSaveTextarea({ value, onSave, className, ...props }: Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, "value" | "onChange" | "onBlur" | "onFocus"> & { value: string; onSave: (v: string) => unknown }) {
+  const [text, setText] = useState(value);
+  const focused = useRef(false);
+  const latest = useRef({ text, value, onSave });
+  latest.current = { text, value, onSave };
+  useEffect(() => {
+    if (!focused.current) setText(value);
+  }, [value]);
+  useEffect(() => () => {
+    const { text: t, value: v, onSave: save } = latest.current;
+    if (t.trim() !== v.trim()) void save(t);
+  }, []);
+  return (
+    <Textarea
+      {...props}
+      className={className}
+      value={text}
+      onFocus={() => { focused.current = true; }}
+      onChange={(e) => setText(e.target.value)}
+      onBlur={() => {
+        focused.current = false;
+        if (text.trim() !== value.trim()) void onSave(text);
+      }}
+    />
   );
 }
 
