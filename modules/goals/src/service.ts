@@ -105,6 +105,7 @@ export function cleanMetric(m: Partial<Metric> | null | undefined): Metric | nul
     unit: (m.unit ?? "").trim(),
     direction,
     ...(direction === "range" ? { min: num(m.min), max: num(m.max) } : {}),
+    ...(m.source?.type === "habit" && m.source.id ? { source: { type: "habit" as const, id: m.source.id, count: m.source.count === "total" ? ("total" as const) : ("completed" as const) } } : {}),
   };
 }
 
@@ -166,8 +167,29 @@ export function createGoalsService(ctx: ModuleContext) {
     return out;
   }
 
+  /**
+   * Goals whose value comes from a habit get it from the habits module (its
+   * public tool), over the goal's own dates. In memory only: the goal row keeps
+   * what the person typed, and the habit's records stay the one source.
+   */
+  async function withHabitValues(goals: Goal[]): Promise<Goal[]> {
+    if (!goals.some((g) => g.metric?.source)) return goals;
+    const rows = await periods.list();
+    return Promise.all(goals.map(async (g) => {
+      const src = g.metric?.source;
+      if (!g.metric || src?.type !== "habit" || !["numeric", "count", "duration"].includes(g.measure)) return g;
+      const p = resolvePeriod(g.periodId, rows);
+      const from = g.startDate ?? p?.start ?? localDate(new Date(g.createdAt));
+      const to = g.dueDate ?? p?.end ?? localDate();
+      const r = await ctx.runTool<{ completed: number; total: number } | null>("habits_progress", { habitId: src.id, from, to }).catch(() => null);
+      if (!r) return g;
+      return { ...g, metric: { ...g.metric, current: g.metric.start + (src.count === "total" ? r.total : r.completed) } };
+    }));
+  }
+
   async function loadEngine(): Promise<{ goals: Goal[]; engine: Engine }> {
-    const [goals, work] = await Promise.all([listGoals({ includeArchived: true }), linkedWork()]);
+    const [raw, work] = await Promise.all([listGoals({ includeArchived: true }), linkedWork()]);
+    const goals = await withHabitValues(raw);
     return { goals, engine: createEngine({ goals, linked: (id) => work.get(id) }) };
   }
 
@@ -289,6 +311,7 @@ export function createGoalsService(ctx: ModuleContext) {
     async setMetricValue(id: string, current: number) {
       const g = await mustGet(id);
       if (!g.metric || !["numeric", "duration", "count"].includes(g.measure)) throw new Error("هذا الهدف لا يُقاس بقيمة عددية");
+      if (g.metric.source) throw new Error("قيمة هذا الهدف تُحسب من سجلات العادة المرتبطة؛ سجّل الممارسة في العادة");
       if (!Number.isFinite(current)) throw new Error("قيمة غير صالحة");
       await goalsRepo.update(id, { metric: { ...g.metric, current } });
       return logProgress(g, "metric", `القيمة الحالية: ${current}${g.metric.unit ? ` ${g.metric.unit}` : ""}`);

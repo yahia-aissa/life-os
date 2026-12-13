@@ -58,7 +58,8 @@ Plain `pnpm dev` runs the local-only app (no account, no sync).
 0. **Unpublished work, waiting for one combined release.** The user asked to finish all pending changes, then publish once.
    - Branch `claude/goals-hierarchy` (built on `claude/life-vision`): Life Vision module (ADR-0008) + Hierarchical Goals (ADR-0009, `docs/specs/goals.md`)
      + navigation registry, grouped/collapsible sidebar, quick access, projects page, command palette actions (ADR-0010, `docs/NAVIGATION.md`)
-     + time system: unified calendar, weekly planner, templates, seasonal programs, time tracking (ADR-0011, `docs/specs/calendar.md`).
+     + time system (ADR-0011) — all published to `main` on 2026-12-13.
+   - Branch `claude/habits-system`: advanced habits (ADR-0012, `docs/specs/habits.md`) — not published yet.
    - Ask the user before merging to `main` (merging deploys).
 1. **Friends' accounts.** The user wants friends (Telegram) to install the app, each with their own account.
    - Blocker: the default SMTP won't send confirmation mails to them.

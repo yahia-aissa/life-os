@@ -1,207 +1,164 @@
-import { addDays, dayToDate, localDate, startOfWeek, WEEKDAY_NAMES, weekDays } from "@life-os/kernel";
-import { Button, Card, CardHeader, cn, EmptyState, Icon, PageHeader, Ring, Signed } from "@life-os/ui";
+import { addDays, localDate, startOfWeek } from "@life-os/kernel";
+import { useQueryParam } from "@life-os/kernel/react";
+import { Button, Card, Dialog, EmptyState, Field, Icon, Input, PageHeader, Select, Tabs } from "@life-os/ui";
 import { useState } from "react";
-import { dayLabel, HabitDialog, HabitRow, RoutineCard, RoutineDialog } from "./components";
+import { RoutinesView } from "./components";
+import { criterionLabel, scheduleLabel, stats, targetOn } from "./engine";
+import { HabitDetail } from "./HabitDetail";
+import { HabitDialog } from "./HabitDialog";
+import { AnalyticsView, HabitsListView, OverviewView, TrackingView } from "./HabitsViews";
 import { useHabitsData } from "./hooks";
-import { bestStreak, completionRate, dayProgress, history, isScheduled, weakestWeekday } from "./logic";
-import { STARTER_HABITS, STARTER_ROUTINE } from "./service";
-import { TIME_OF_DAY_ICON, TIME_OF_DAY_LABEL, type Habit, type Routine, type TimeOfDay } from "./types";
+import { LIBRARY, type LibraryHabit } from "./library";
+import type { Habit, HabitTemplate } from "./types";
+import { HabitIcon } from "./ui";
+
+export type HabitsTab = "overview" | "habits" | "log" | "analytics" | "routines";
+export const HABITS_TABS: { value: HabitsTab; label: string; icon: string }[] = [
+  { value: "overview", label: "النظرة العامة", icon: "home" },
+  { value: "habits", label: "العادات", icon: "habits" },
+  { value: "log", label: "سجل المتابعة", icon: "calendar" },
+  { value: "analytics", label: "التحليلات", icon: "chart" },
+  { value: "routines", label: "الروتين", icon: "clock" },
+];
 
 export function HabitsPage() {
-  const { service, data, idx } = useHabitsData();
-  const today = localDate();
-  const [date, setDate] = useState(today);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [editing, setEditing] = useState<Habit | "new" | null>(null);
-  const [routineEdit, setRoutineEdit] = useState<Routine | "new" | null>(null);
-
+  const { data } = useHabitsData();
+  const [id, setId] = useQueryParam("id");
+  const [tabParam, setTab] = useQueryParam("tab");
+  const [dialog, setDialog] = useState<{ type: "new"; from?: LibraryHabit } | { type: "library" } | { type: "review" } | null>(null);
   if (!data) return null;
-  const { habits, routines, runs } = data;
-  const selected = habits.find((h) => h.id === selectedId) ?? habits[0];
-
-  const dialogs = (
-    <>
-      {editing && <HabitDialog key={editing === "new" ? "new" : editing.id} open onClose={() => setEditing(null)} habit={editing === "new" ? undefined : editing} />}
-      {routineEdit && <RoutineDialog key={routineEdit === "new" ? "new" : routineEdit.id} open onClose={() => setRoutineEdit(null)} routine={routineEdit === "new" ? undefined : routineEdit} />}
-    </>
-  );
-
-  if (habits.length === 0) return <Onboarding onCustom={() => setEditing("new")} dialogs={dialogs} />;
-
-  const thisWeek = completionRate(habits, idx, startOfWeek(today), today);
-  const lastWeekEnd = addDays(startOfWeek(today), -1);
-  const lastWeek = completionRate(habits, idx, addDays(lastWeekEnd, -6), lastWeekEnd);
-  const weak = weakestWeekday(habits, idx, today);
-  const groups = (["morning", "anytime", "evening"] as TimeOfDay[])
-    .map((t) => ({ t, items: habits.filter((h) => h.timeOfDay === t) }))
-    .filter((g) => g.items.length);
+  if (id) return <div className="mx-auto max-w-5xl"><HabitDetail key={id} habitId={id} onBack={() => setId(null)} /></div>;
+  const tab: HabitsTab = HABITS_TABS.some((t) => t.value === tabParam) ? (tabParam as HabitsTab) : "overview";
+  const open = (x: string) => { setTab(null); setId(x); };
 
   return (
     <div className="mx-auto max-w-6xl">
       <PageHeader
         title="العادات والروتين"
-        subtitle="ما تكرره كل يوم يصنع من تكون."
-        action={<Button onClick={() => setEditing("new")}><Icon name="plus" className="size-4" />عادة جديدة</Button>}
+        subtitle="ممارسات صغيرة مستمرة تحوّل رؤيتك وأهدافك إلى واقع — بمرونة لا بمثالية."
+        action={
+          <div className="flex flex-wrap gap-2">
+            <Button variant="ghost" onClick={() => setDialog({ type: "library" })}><Icon name="book" className="size-4" />مكتبة القوالب</Button>
+            {data.habits.length > 0 && <Button variant="subtle" onClick={() => setDialog({ type: "review" })}><Icon name="history" className="size-4" />مراجعة العادات</Button>}
+            <Button onClick={() => setDialog({ type: "new" })}><Icon name="plus" className="size-4" />عادة جديدة</Button>
+          </div>
+        }
       />
+      <div className="mb-4 overflow-x-auto pb-1"><Tabs value={tab} onChange={(v) => setTab(v === "overview" ? null : v)} items={HABITS_TABS} /></div>
 
-      <div className="mb-5 grid grid-cols-7 gap-1.5 sm:gap-2">
-        {weekDays(today).map((d) => {
-          const p = dayProgress(habits, idx, d);
-          const future = d > today;
-          return (
-            <button
-              key={d}
-              type="button"
-              disabled={future}
-              onClick={() => setDate(d)}
-              aria-pressed={d === date}
-              className={cn("flex flex-col items-center gap-2 rounded-2xl border py-3 transition-colors disabled:opacity-50", d === date ? "border-accent bg-accent/5" : "border-line bg-surface hover:border-accent/40")}
-            >
-              <span className={cn("text-[10px] sm:text-[11px]", d === today ? "font-semibold text-accent" : "text-muted")}>{WEEKDAY_NAMES[dayToDate(d).getDay()]}</span>
-              <Ring value={future ? 0 : p.pct} size={34}>{Number(d.slice(8))}</Ring>
-            </button>
-          );
-        })}
-      </div>
-
-      {date !== today && (
-        <div className="mb-4 flex items-center justify-between rounded-xl bg-warn/10 px-4 py-2 text-sm text-warn">
-          <span>تسجّل الآن ليوم: {dayLabel(date, today)}</span>
-          <Button size="sm" variant="ghost" onClick={() => setDate(today)}>العودة لليوم</Button>
-        </div>
+      {data.all.length === 0 && tab !== "routines" ? (
+        <Card>
+          <EmptyState icon="habits" title="ابدأ بعادة واحدة صغيرة" hint="عادة واضحة بمعيار بسيط أفضل من عشر عادات مثالية. أنشئ عادتك، أو اختر من مكتبة القوالب وعدّلها كما تشاء." />
+          <div className="flex justify-center gap-2">
+            <Button onClick={() => setDialog({ type: "new" })}><Icon name="plus" className="size-4" />عادة جديدة</Button>
+            <Button variant="subtle" onClick={() => setDialog({ type: "library" })}>مكتبة القوالب</Button>
+          </div>
+        </Card>
+      ) : (
+        <>
+          {tab === "overview" && <OverviewView onOpen={open} />}
+          {tab === "habits" && <HabitsListView onOpen={open} />}
+          {tab === "log" && <TrackingView onOpen={open} />}
+          {tab === "analytics" && <AnalyticsView onOpen={open} />}
+          {tab === "routines" && <RoutinesView />}
+        </>
       )}
 
-      <div className="grid gap-4 lg:grid-cols-3">
-        <div className="space-y-4 lg:col-span-2">
-          {groups.map((g) => (
-            <Card key={g.t} className="p-3">
-              <div className="mb-1 flex items-center gap-2 px-2 pt-1 text-xs font-semibold text-muted">
-                <Icon name={TIME_OF_DAY_ICON[g.t]} className="size-4" />
-                {TIME_OF_DAY_LABEL[g.t]}
-              </div>
-              <ul>
-                {g.items.map((h) => (
-                  <HabitRow key={h.id} habit={h} idx={idx} date={date} today={today} selected={selected?.id === h.id} onSelect={() => setSelectedId(h.id)} onEdit={() => setEditing(h)} />
-                ))}
-              </ul>
-            </Card>
-          ))}
-
-          {selected && <HeatmapCard habit={selected} idx={idx} today={today} />}
-        </div>
-
-        <div className="space-y-4">
-          {routines.map((r) => (
-            <Card key={r.id}>
-              <RoutineCard routine={r} run={runs.find((x) => x.routineId === r.id && x.date === date)} date={date} onEdit={() => setRoutineEdit(r)} />
-            </Card>
-          ))}
-          {routines.length === 0 ? (
-            <Card>
-              <CardHeader title="الروتين" icon="sun" />
-              <p className="mb-3 text-sm text-muted">سلسلة خطوات تؤديها بالترتيب كل صباح أو مساء.</p>
-              <div className="flex flex-wrap gap-2">
-                <Button size="sm" onClick={() => service.saveRoutine(STARTER_ROUTINE)}>استخدم «روتين الصباح» الجاهز</Button>
-                <Button size="sm" variant="subtle" onClick={() => setRoutineEdit("new")}>روتين مخصص</Button>
-              </div>
-            </Card>
-          ) : (
-            <Button variant="subtle" className="w-full" onClick={() => setRoutineEdit("new")}><Icon name="plus" className="size-4" />روتين جديد</Button>
-          )}
-
-          <Card>
-            <CardHeader title="هذا الأسبوع" icon="trend" />
-            <div className="flex items-center gap-4">
-              <Ring value={thisWeek} size={72} stroke={7}><span className="text-base">{Math.round(thisWeek)}%</span></Ring>
-              <div className="text-sm leading-relaxed text-muted">
-                <p>نسبة الالتزام منذ السبت</p>
-                {lastWeek > 0 && (
-                  <p>
-                    الأسبوع الماضي {Math.round(lastWeek)}%{" "}
-                    <b className={thisWeek >= lastWeek ? "text-accent" : "text-warn"}>
-                      (<Signed value={thisWeek - lastWeek} />)
-                    </b>
-                  </p>
-                )}
-              </div>
-            </div>
-            {weak && weak.rate < 0.7 && (
-              <p className="mt-4 rounded-xl bg-surface-2 p-3 text-xs leading-relaxed text-muted">
-                <Icon name="sparkles" className="mb-1 size-4 text-accent" />
-                أضعف أيامك في الالتزام: <b className="text-ink">{WEEKDAY_NAMES[weak.weekday]}</b> ({Math.round(weak.rate * 100)}%). جرّب تخفيف عادات هذا اليوم أو نقلها لوقت آخر.
-              </p>
-            )}
-          </Card>
-        </div>
-      </div>
-      {dialogs}
+      {dialog?.type === "new" && <HabitDialog from={dialog.from} habits={data.all} onClose={() => setDialog(null)} onSaved={open} />}
+      {dialog?.type === "library" && <LibraryDialog templates={data.templates} onPick={(from) => setDialog({ type: "new", from })} onClose={() => setDialog(null)} />}
+      {dialog?.type === "review" && <ReviewDialog habits={data.habits} onClose={() => setDialog(null)} />}
     </div>
   );
 }
 
-function HeatmapCard({ habit, idx, today }: { habit: Habit; idx: ReturnType<typeof useHabitsData>["idx"]; today: string }) {
-  // Align to full weeks (Saturday → Friday) so rows are weekdays
-  const end = addDays(startOfWeek(today), 6);
-  const cells = history(habit, idx, end, 26 * 7);
-  const scheduledDays = cells.filter((c) => c.level !== null && c.date <= today);
-  const rate = scheduledDays.length ? (scheduledDays.filter((c) => c.level === 3).length / scheduledDays.length) * 100 : 0;
-  const mix = (p: number) => `color-mix(in oklab, var(--accent) ${p}%, var(--surface))`;
+/** Templates to start from: built-in examples and the person's own. Nothing is added until chosen. */
+function LibraryDialog({ templates, onPick, onClose }: { templates: HabitTemplate[]; onPick: (h: LibraryHabit) => void; onClose: () => void }) {
+  const [cat, setCat] = useState(LIBRARY[0]!.id);
+  const { service } = useHabitsData();
+  const own = templates.filter((t) => t.category === cat);
+  const group = LIBRARY.find((g) => g.id === cat)!;
   return (
-    <Card>
-      <CardHeader
-        title={`سجل «${habit.name}» — آخر 6 أشهر`}
-        icon={habit.icon}
-        action={<div className="flex gap-4 text-xs text-muted"><span>أطول سلسلة <b className="text-ink">{bestStreak(habit, idx, today)}</b></span><span>الالتزام <b className="text-ink">{Math.round(rate)}%</b></span></div>}
-      />
-      <div className="grid grid-flow-col grid-rows-7 gap-[3px]" role="img" aria-label={`سجل ${habit.name}`}>
-        {cells.map((c) => (
-          <span
-            key={c.date}
-            title={c.date}
-            className="aspect-square rounded-[3px]"
-            style={{ background: c.date > today ? "transparent" : c.level === null ? "transparent" : c.level === 0 ? "var(--surface-2)" : mix([0, 35, 65, 100][c.level]!), outline: c.level === null && c.date <= today ? "1px solid var(--line)" : undefined, outlineOffset: -1 }}
-          />
+    <Dialog open wide onClose={onClose} title="مكتبة قوالب العادات" footer={<Button variant="ghost" onClick={onClose}>إغلاق</Button>}>
+      <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="التصنيفات">
+        {LIBRARY.map((g) => <button key={g.id} type="button" role="tab" aria-selected={g.id === cat} onClick={() => setCat(g.id)} className={`rounded-full px-3 py-1 text-xs ${g.id === cat ? "bg-accent text-on-accent" : "bg-surface-2 text-muted"}`}>{g.label}</button>)}
+      </div>
+      <p className="text-xs text-muted">اختر قالباً لتعدّل كل خصائصه قبل الحفظ. لا يُضاف شيء إلى عاداتك دون اختيارك.</p>
+      <ul className="grid gap-2 sm:grid-cols-2">
+        {[...group.habits.map((h) => ({ key: h.name, h, own: null as HabitTemplate | null })), ...own.map((t) => ({ key: t.id, own: t, h: { ...t.definition, name: t.definition.name ?? t.name, icon: t.definition.icon ?? "habits", measure: t.definition.measure ?? "binary", unit: t.definition.unit ?? "", schedule: t.definition.schedule ?? group.habits[0]!.schedule, timeOfDay: t.definition.timeOfDay ?? "anytime" } as LibraryHabit }))].map(({ key, h, own: o }) => (
+          <li key={key} className="flex items-center gap-3 rounded-2xl border border-line p-3">
+            <HabitIcon habit={{ ...h, color: null, areaId: null } as unknown as Habit} size="sm" />
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-sm font-medium">{h.name}{o && <span className="ms-1 text-[10px] text-accent">قالبك</span>}</p>
+              <p className="text-[11px] text-muted">{criterionLabel(h, h.target)} · {scheduleLabel(h.schedule)}</p>
+            </div>
+            <Button size="sm" variant="subtle" onClick={() => onPick(h)}>استخدام</Button>
+            {o && <Button size="icon" variant="ghost" className="size-7" aria-label={`حذف القالب ${h.name}`} onClick={() => service.removeTemplate(o.id)}><Icon name="trash" className="size-3.5" /></Button>}
+          </li>
         ))}
-      </div>
-      <div className="mt-3 flex items-center justify-between text-[11px] text-muted">
-        <span>قبل 6 أشهر</span>
-        <div className="flex items-center gap-1">
-          أقل
-          {[0, 35, 65, 100].map((p) => <span key={p} className="size-2.5 rounded-[3px]" style={{ background: p ? mix(p) : "var(--surface-2)" }} />)}
-          أكثر
-        </div>
-        <span>هذا الأسبوع</span>
-      </div>
-      {!isScheduled(habit, today) && <p className="mt-2 text-[11px] text-faint">المربعات المحددة بإطار فقط: أيام غير مجدولة.</p>}
-    </Card>
+      </ul>
+    </Dialog>
   );
 }
 
-function Onboarding({ onCustom, dialogs }: { onCustom: () => void; dialogs: React.ReactNode }) {
-  const { service } = useHabitsData();
-  const [picked, setPicked] = useState<string[]>(STARTER_HABITS.slice(0, 4).map((h) => h.name));
+/**
+ * Habits review: last week's facts per habit and a decision for each
+ * (continue, lighter/stronger criterion, other frequency, pause, archive).
+ * Decisions are kept in each habit's history; the periodic review itself
+ * stays in the reviews module.
+ */
+function ReviewDialog({ habits, onClose }: { habits: Habit[]; onClose: () => void }) {
+  const { service, idx } = useHabitsData();
+  const today = localDate();
+  const to = addDays(startOfWeek(today), -1);
+  const from = addDays(to, -6);
+  const [choice, setChoice] = useState<Record<string, { decision: string; target?: number; times?: number; note: string }>>({});
+  const [done, setDone] = useState(false);
+  const active = habits.filter((h) => h.status === "active");
+  const apply = async () => {
+    for (const h of active) {
+      const c = choice[h.id];
+      if (!c || !c.decision) continue;
+      if (c.decision === "target") await service.decide(h.id, "target", { target: c.target, note: c.note });
+      else if (c.decision === "schedule") await service.decide(h.id, "schedule", { schedule: { kind: "quota", times: c.times ?? 3, per: "week" }, note: c.note });
+      else await service.decide(h.id, c.decision as "continue" | "pause" | "archive", { note: c.note });
+    }
+    setDone(true);
+  };
   return (
-    <div className="mx-auto max-w-3xl">
-      <PageHeader title="العادات والروتين" subtitle="ابدأ بعادات قليلة — الاستمرار أهم من الكثرة." />
-      <Card>
-        <EmptyState icon="habits" title="اختر عاداتك الأولى" hint="يمكنك تعديلها أو حذفها لاحقاً. ننصح بالبدء بـ 3 إلى 5 عادات." />
-        <div className="grid gap-2 sm:grid-cols-2">
-          {STARTER_HABITS.map((h) => {
-            const on = picked.includes(h.name);
+    <Dialog open wide onClose={onClose} title="مراجعة العادات — الأسبوع الماضي" footer={done ? <Button onClick={onClose}>تم</Button> : <><Button variant="ghost" onClick={onClose}>إلغاء</Button><Button onClick={apply}>حفظ القرارات</Button></>}>
+      {done ? <p className="text-sm">حُفظت قراراتك في سجل كل عادة. يمكنك متابعة المراجعة الأسبوعية من قسم «المراجعات».</p> : (
+        <ul className="space-y-3">
+          {active.map((h) => {
+            const s = stats(h, idx, from, to, today);
+            const c = choice[h.id] ?? { decision: "", note: "" };
+            const set = (p: Partial<typeof c>) => setChoice({ ...choice, [h.id]: { ...c, ...p } });
             return (
-              <button key={h.name} type="button" aria-pressed={on} onClick={() => setPicked((p) => (on ? p.filter((x) => x !== h.name) : [...p, h.name]))} className={cn("flex items-center gap-3 rounded-xl border p-3 text-start text-sm transition-colors", on ? "border-accent bg-accent/5" : "border-line")}>
-                <span className={cn("grid size-8 place-items-center rounded-lg", on ? "bg-accent text-on-accent" : "bg-surface-2 text-muted")}><Icon name={on ? "check" : h.icon} className="size-4" /></span>
-                {h.name}
-              </button>
+              <li key={h.id} className="rounded-2xl border border-line p-3">
+                <div className="mb-2 flex flex-wrap items-center gap-2 text-sm">
+                  <HabitIcon habit={h} size="sm" />
+                  <span className="font-medium">{h.name}</span>
+                  <span className="text-xs text-muted">
+                    {h.schedule.kind === "quota" ? `${s.done} ممارسات` : `${s.done} من ${s.required - s.unrecorded} أيام مسجلة`}{s.unrecorded ? ` · ${s.unrecorded} بلا تسجيل` : ""} · المعيار {criterionLabel(h, targetOn(h, today))} · {scheduleLabel(h.schedule)}
+                  </span>
+                </div>
+                <div className="grid gap-2 sm:grid-cols-3">
+                  <Select aria-label={`قرار ${h.name}`} value={c.decision} onChange={(e) => set({ decision: e.target.value })}>
+                    <option value="">بلا قرار</option>
+                    <option value="continue">الاستمرار كما هي</option>
+                    {h.measure !== "binary" && <option value="target">تعديل المعيار</option>}
+                    <option value="schedule">تغيير معدل التكرار</option>
+                    <option value="pause">تعليقها مؤقتاً</option>
+                    <option value="archive">أرشفتها</option>
+                  </Select>
+                  {c.decision === "target" && <Input type="number" min={1} aria-label={`المعيار الجديد لـ${h.name}`} placeholder="المعيار الجديد" value={c.target ?? ""} onChange={(e) => set({ target: Number(e.target.value) || undefined })} />}
+                  {c.decision === "schedule" && <Field label="مرات أسبوعياً"><Input type="number" min={1} max={7} value={c.times ?? 3} onChange={(e) => set({ times: Number(e.target.value) || 3 })} /></Field>}
+                  <Input aria-label={`ملاحظة ${h.name}`} placeholder="ملاحظة أو عقبة" value={c.note} onChange={(e) => set({ note: e.target.value })} />
+                </div>
+              </li>
             );
           })}
-        </div>
-        <div className="mt-5 flex flex-wrap gap-2">
-          <Button disabled={!picked.length} onClick={() => service.addStarterHabits(picked)}>إضافة {picked.length} عادات</Button>
-          <Button variant="subtle" onClick={onCustom}>عادة مخصصة</Button>
-        </div>
-      </Card>
-      {dialogs}
-    </div>
+        </ul>
+      )}
+    </Dialog>
   );
 }

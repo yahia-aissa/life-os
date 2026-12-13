@@ -84,6 +84,12 @@ export interface Metric {
   /** for "range": keep the value between min and max */
   min?: number;
   max?: number;
+  /**
+   * Where the current value comes from: null = typed by the person; a habit =
+   * computed from that habit's records over the goal's dates (ADR-0012). Only
+   * the source the person chose counts — linking a habit alone adds nothing.
+   */
+  source?: { type: "habit"; id: string; count: "completed" | "total" } | null;
 }
 
 export interface KeyResult {

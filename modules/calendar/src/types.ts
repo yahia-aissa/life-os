@@ -10,19 +10,9 @@ export const TEMPLATE_ENTITY = "schedule-template";
 /** Kept for rows written by the first version; read through `normalizeEvent`. */
 export type Repeat = { type: "none" } | { type: "daily" } | { type: "weekly"; days: number[] };
 
-export type Freq = "none" | "daily" | "weekly" | "monthly" | "yearly";
-export interface Recurrence {
-  freq: Freq;
-  /** every N days/weeks/months/years (≥ 1) */
-  interval: number;
-  /** weekly: weekdays 0 = Sunday … 6 = Saturday */
-  days: number[];
-  /** last day (inclusive) or null */
-  until: string | null;
-  /** number of occurrences or null */
-  count: number | null;
-}
-export const NO_REPEAT: Recurrence = { freq: "none", interval: 1, days: [], until: null, count: null };
+export type { Freq, Recurrence } from "@life-os/kernel";
+export { NO_REPEAT } from "@life-os/kernel";
+import type { Recurrence } from "@life-os/kernel";
 
 /* ---------------------------------------------------------------------------
  * Events and time blocks

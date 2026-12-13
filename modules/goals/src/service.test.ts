@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { createKernel, defineModule, exportBackup, importBackup } from "@life-os/kernel";
 import { describe, expect, it } from "vitest";
 import { ancestors, createEngine, krProgress, metricProgress, signals, weighted, wouldCycle } from "./engine";
@@ -325,6 +326,24 @@ describe("goals service", () => {
     expect(overview.map((x) => x.title).sort()).toEqual(["الصحة", "المشي يومياً"]);
     const items = await kernel.areaItems();
     expect(items.filter((i) => i.type === "goal")).toHaveLength(0); // no area set
+  });
+});
+
+describe("a goal measured by a habit's records", () => {
+  it("takes its value from the habit only when chosen, and refuses typed values", async () => {
+    const habitsStub = defineModule({
+      id: "habits-stub", name: "habits", version: "0",
+      aiTools: () => [{ name: "habits_progress", description: "", mutates: false, input: z.object({ habitId: z.string(), from: z.string(), to: z.string() }), execute: async () => ({ completed: 12, total: 180 }) }],
+    });
+    const kernel = await createKernel({ modules: [goalsModule, planningStub, habitsStub], dbName: `goals-h-${Date.now()}` });
+    const s = createGoalsService(kernel.context("goals"));
+    const g = await s.saveGoal({ title: "30 جلسة قراءة", measure: "count", startDate: "2026-12-01", dueDate: "2026-12-31", metric: { start: 0, current: 0, target: 30, unit: "جلسة", direction: "increase", source: { type: "habit", id: "h1", count: "completed" } } });
+    const { engine, goals } = await s.loadEngine();
+    expect(engine.progress(goals.find((x) => x.id === g.id)!).value).toBe(40); // 12 of 30
+    expect((await s.getGoal(g.id))!.metric!.current).toBe(0); // nothing copied into the goal row
+    await expect(s.setMetricValue(g.id, 5)).rejects.toThrow(/العادة/);
+    const plain = await s.saveGoal({ title: "يدوي", measure: "count", metric: { start: 0, current: 3, target: 10, unit: "", direction: "increase" } });
+    expect(engine.progress(plain).value).toBe(30);
   });
 });
 

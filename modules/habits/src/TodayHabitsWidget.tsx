@@ -1,28 +1,52 @@
-import { localDate } from "@life-os/kernel";
-import { Card, CardHeader, EmptyState, IconBubble, Ring } from "@life-os/ui";
-import { HabitControl } from "./components";
+import { formatTime, localDate } from "@life-os/kernel";
+import { AppLink } from "@life-os/kernel/react";
+import { Card, CardHeader, cn, EmptyState, Ring } from "@life-os/ui";
+import { criterionLabel, dayInfo, quotaState } from "./engine";
 import { useHabitsData } from "./hooks";
-import { dayProgress, isDoneOn, isDue } from "./logic";
+import { HabitIcon, LogControl, QuotaLine } from "./ui";
 
+/**
+ * Today's habits — read from the habits engine and recorded through the same
+ * service as the habits page, so both always agree.
+ */
 export function TodayHabitsWidget() {
   const { data, idx } = useHabitsData();
   const today = localDate();
   if (!data) return null;
-  const due = data.habits.filter((h) => isDue(h, idx, today));
-  const p = dayProgress(data.habits, idx, today);
+  const rows = data.habits.map((h) => ({ h, i: dayInfo(h, idx, today, today), q: quotaState(h, idx, today, today) }));
+  const due = rows.filter(({ i }) => i.required).sort((a, b) => Number(b.h.priority) - Number(a.h.priority) || (a.h.preferredAt ?? 9999) - (b.h.preferredAt ?? 9999));
+  const flexible = rows.filter(({ q, i }) => q && (!q.met || i.state === "done"));
+  const done = due.filter(({ i }) => i.state === "done").length;
+  const routineHabits = new Set(data.routines.flatMap((r) => r.steps.map((s) => s.habitId).filter(Boolean)));
 
   return (
     <Card>
-      <CardHeader title="عادات اليوم" icon="habits" action={due.length > 0 && <Ring value={p.pct} size={34}>{p.done}/{p.due}</Ring>} />
-      {due.length === 0 ? (
-        <EmptyState icon="habits" title={data.habits.length ? "لا عادات مجدولة اليوم" : "لم تضف عادات بعد"} hint={data.habits.length ? undefined : "من صفحة العادات اختر عاداتك الأولى."} />
+      <CardHeader title="عادات اليوم" icon="habits" action={due.length > 0 ? <Ring value={(done / due.length) * 100} size={34}>{done}/{due.length}</Ring> : <AppLink to="/habits" className="text-xs text-accent">العادات</AppLink>} />
+      {due.length === 0 && flexible.length === 0 ? (
+        <EmptyState icon="habits" title={data.habits.length ? "لا عادات مطلوبة اليوم" : "لم تضف عادات بعد"} hint={data.habits.length ? undefined : "من صفحة العادات أنشئ عادتك الأولى."} />
       ) : (
         <ul className="space-y-1">
-          {due.map((h) => (
+          {due.map(({ h, i }) => (
             <li key={h.id} className="flex items-center gap-3 rounded-xl px-1 py-1.5">
-              <IconBubble icon={h.icon} muted={!isDoneOn(h, idx, today)} />
-              <span className="flex-1 truncate text-sm">{h.name}</span>
-              <HabitControl habit={h} idx={idx} date={today} size="sm" />
+              <HabitIcon habit={h} muted={i.state !== "done"} />
+              <AppLink to={`/habits?id=${h.id}`} className="min-w-0 flex-1">
+                <span className={cn("block truncate text-sm", i.state === "done" && "text-muted")}>{h.name}</span>
+                <span className="block truncate text-[11px] text-muted">
+                  {h.measure !== "binary" ? criterionLabel(h, i.target) : ""}{h.preferredAt !== null ? `${h.measure !== "binary" ? " · " : ""}${formatTime(h.preferredAt)}` : ""}{routineHabits.has(h.id) ? " · في الروتين" : ""}
+                </span>
+              </AppLink>
+              <LogControl habit={h} idx={idx} date={today} compact />
+            </li>
+          ))}
+          {flexible.length > 0 && <li className="pt-2 text-[11px] font-semibold text-muted">في أي وقت هذا الأسبوع/الشهر</li>}
+          {flexible.map(({ h, i }) => (
+            <li key={h.id} className="flex items-center gap-3 rounded-xl px-1 py-1.5">
+              <HabitIcon habit={h} muted={i.state !== "done"} size="sm" />
+              <AppLink to={`/habits?id=${h.id}`} className="min-w-0 flex-1">
+                <span className="block truncate text-sm">{h.name}</span>
+                <QuotaLine habit={h} idx={idx} date={today} />
+              </AppLink>
+              <LogControl habit={h} idx={idx} date={today} compact />
             </li>
           ))}
         </ul>

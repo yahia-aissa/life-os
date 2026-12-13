@@ -1,5 +1,5 @@
 import { localDate } from "@life-os/kernel";
-import { AreaOptions } from "@life-os/kernel/react";
+import { AreaOptions, useKernel, useLiveQuery } from "@life-os/kernel/react";
 import { Button, ChoiceChips, Dialog, Field, Icon, Input, Select, Textarea } from "@life-os/ui";
 import { useMemo, useState } from "react";
 import { descendants } from "./engine";
@@ -84,6 +84,9 @@ export function GoalDialog({ goal, defaults, goals, seasons, onClose, onSaved }:
   const [atts, setAtts] = useState<AttDraft[]>(goal?.attachments ?? []);
   const [more, setMore] = useState(false);
   const [error, setError] = useState("");
+  // habits come from the habits module (entities), never copied here
+  const kernel = useKernel();
+  const habits = useLiveQuery(async () => (await kernel.entities.search("", 100).catch(() => [])).filter((x) => x.type === "habit"), [kernel]);
   const set = <K extends keyof typeof d>(k: K, v: (typeof d)[K]) => setD((x) => ({ ...x, [k]: v }));
 
   const kind = levelPeriodKind(d.level);
@@ -249,9 +252,25 @@ export function GoalDialog({ goal, defaults, goals, seasons, onClose, onSaved }:
                     <Field label="المستهدف"><Input type="number" value={d.metric.target} onChange={(e) => set("metric", { ...d.metric, target: num(e.target.value) })} /></Field>
                   </>
                 )}
-                <Field label="الحالية"><Input type="number" value={d.metric.current} onChange={(e) => set("metric", { ...d.metric, current: num(e.target.value) })} /></Field>
+                {!d.metric.source && <Field label="الحالية"><Input type="number" value={d.metric.current} onChange={(e) => set("metric", { ...d.metric, current: num(e.target.value) })} /></Field>}
                 <Field label="الوحدة"><Input value={d.metric.unit} placeholder={unitHint} onChange={(e) => set("metric", { ...d.metric, unit: e.target.value })} /></Field>
               </div>
+              {d.metric.direction !== "range" && (
+                <Group label="مصدر القيمة الحالية" hint="من عادة: تُحسب من سجلات ممارستها بين تاريخي الهدف، ولا تُكتب يدوياً. ربط عادة بالهدف وحده لا يغيّر نسبته.">
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    <Select aria-label="مصدر القيمة" value={d.metric.source?.id ?? ""} onChange={(e) => set("metric", { ...d.metric, source: e.target.value ? { type: "habit", id: e.target.value, count: d.metric.source?.count ?? "completed" } : null })}>
+                      <option value="">أكتبها بنفسي</option>
+                      {(habits ?? []).map((h) => <option key={h.id} value={h.id}>من عادة: {h.title}</option>)}
+                    </Select>
+                    {d.metric.source && (
+                      <Select aria-label="ما يُحسب من العادة" value={d.metric.source.count} onChange={(e) => set("metric", { ...d.metric, source: { ...d.metric.source!, count: e.target.value as "completed" | "total" } })}>
+                        <option value="completed">عدد الممارسات المكتملة</option>
+                        <option value="total">مجموع القيم أو الدقائق المسجلة</option>
+                      </Select>
+                    )}
+                  </div>
+                </Group>
+              )}
             </div>
           )}
           {d.measure === "keyResults" && (

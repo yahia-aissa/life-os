@@ -11,3 +11,4 @@ export * from "./areas";
 export * from "./reminders";
 export * from "./navigation";
 export * from "./pins";
+export * from "./recurrence";

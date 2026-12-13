@@ -2,7 +2,7 @@ import { addDays, defineModule, localDate, matchesSearch, metricsProvider } from
 import { z } from "zod";
 import { CALENDAR_TABS, CalendarPage } from "./CalendarPage";
 import { conflictKeys, dayLoad, distribution, expand, freeSlots, minutesOf, parseTime, plannedVsTracked, toTimeInput } from "./schedule";
-import { calendarReminders, cityOf, createCalendarService } from "./service";
+import { calendarReminders, cityOf, createCalendarService, TimerConflictError } from "./service";
 import { PRAYER_LABEL, prayerTimes } from "./prayer";
 import { TodayScheduleWidget } from "./TodayScheduleWidget";
 import { EVENT_ENTITY, MODULE_ID, TEMPLATE_ENTITY } from "./types";
@@ -193,6 +193,33 @@ export const calendarModule = defineModule({
             byCategory: Object.fromEntries(distribution(entries, (e) => e.category)),
             untrackedNote: "الوقت غير المسجل ليس وقتاً ضائعاً؛ هو فقط غير متتبَّع.",
           };
+        },
+      },
+      {
+        name: "calendar_blocks_for",
+        description: "الأوقات المخصصة في البرنامج لعنصر (مهمة، مشروع، عادة…) من اليوم فصاعداً، بالإشارة إليه",
+        mutates: false,
+        input: z.object({ type: z.string(), id: z.string(), days: z.number().min(1).max(90).default(30) }),
+        execute: async (input) => {
+          const { type, id, days } = input as { type: string; id: string; days: number };
+          const from = localDate();
+          const { occ } = await service.load(from, addDays(from, days - 1));
+          return occ.filter((o) => o.event.ref?.type === type && o.event.ref.id === id && !o.continued).map((o) => ({ date: o.date, start: o.start === null ? null : toTimeInput(o.start), end: o.end === null ? null : toTimeInput(o.end), title: o.title, status: o.status, repeating: o.event.rule.freq !== "none" }));
+        },
+      },
+      {
+        name: "calendar_start_timer",
+        description: "بدء مؤقت تتبع الوقت لنشاط (اختيارياً مرتبط بعنصر). يرفض إن كان مؤقت آخر يعمل",
+        mutates: true,
+        input: z.object({ title: z.string().min(1), refType: z.string().optional(), refId: z.string().optional(), category: z.enum(["work", "focus", "learning", "project", "task", "habit", "routine", "family", "personal", "health", "rest", "free", "other", "appointment"]).optional() }),
+        execute: async (input) => {
+          const i = input as { title: string; refType?: string; refId?: string; category?: "habit" };
+          try {
+            return await service.startTimer({ title: i.title, ref: i.refType && i.refId ? { type: i.refType, id: i.refId } : null, category: i.category });
+          } catch (e) {
+            if (e instanceof TimerConflictError) throw new Error(`مؤقت «${e.running.title}» يعمل الآن؛ أنهِه أولاً من «التقويم ← تتبع الوقت»`);
+            throw e;
+          }
         },
       },
       {

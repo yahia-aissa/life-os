@@ -282,7 +282,12 @@ function ProgressEditor({ goal, parts }: { goal: Goal; parts: { label: string; v
     case "duration":
     case "count": {
       const m = goal.metric;
-      body = m ? (
+      body = m?.source ? (
+        <div className="space-y-2 text-sm">
+          <p>تُحسب القيمة من سجلات عادة مرتبطة ({m.source.count === "total" ? "مجموع القيم أو الدقائق" : "عدد الممارسات المكتملة"}) بين تاريخي الهدف.</p>
+          <AppLink to={`/habits?id=${m.source.id}`} className="text-accent">فتح العادة وتسجيل ممارسة ←</AppLink>
+        </div>
+      ) : m ? (
         <form onSubmit={(e) => submit(e, () => service.setMetricValue(goal.id, Number(metric)))} className="space-y-2">
           <p className="text-xs text-muted">{m.direction === "range" ? `النطاق المطلوب: ${m.min} – ${m.max}` : `البداية ${m.start} ← المستهدف ${m.target}`} {m.unit}</p>
           <div className="flex items-center gap-2">

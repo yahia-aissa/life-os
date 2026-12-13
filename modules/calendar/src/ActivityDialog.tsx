@@ -54,6 +54,7 @@ export function ActivityDialog({ occurrence, draft: initial, onClose }: { occurr
   const [picking, setPicking] = useState(false);
   const [askScope, setAskScope] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [habitLogged, setHabitLogged] = useState(false);
   const [error, setError] = useState("");
   const set = (p: Partial<ActivityDraft>) => setD((x) => ({ ...x, ...p }));
   const repeating = !!e && e.rule.freq !== "none";
@@ -221,6 +222,11 @@ export function ActivityDialog({ occurrence, draft: initial, onClose }: { occurr
               <Button key={s} size="sm" variant={occurrence.status === s ? "primary" : "subtle"} onClick={() => setStatus(s)}>{BLOCK_STATUS_LABEL[s]}</Button>
             ))}
             {occurrence.status !== "planned" && <Button size="sm" variant="ghost" onClick={() => setStatus("planned")}>إعادة إلى «مخطط»</Button>}
+            {d.ref?.type === "habit" && refInfo && (
+              <Button size="sm" variant="ghost" onClick={async () => { await kernel.runTool("habits_log", { habitId: d.ref!.id, date: occurrence.date, status: "done" }); setHabitLogged(true); }} disabled={habitLogged}>
+                <Icon name="check" className="size-3.5" />{habitLogged ? "سُجّلت الممارسة" : "تسجيل ممارسة العادة"}
+              </Button>
+            )}
             {d.ref?.type === "task" && refInfo && !refInfo.done && (
               <Button size="sm" variant="ghost" onClick={async () => { await kernel.runTool("planning_set_done", { taskId: d.ref!.id, done: true }); }}><Icon name="check" className="size-3.5" />تحديد المهمة منجزة</Button>
             )}
