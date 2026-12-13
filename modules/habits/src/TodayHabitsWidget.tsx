@@ -2,7 +2,7 @@ import { formatTime, localDate } from "@life-os/kernel";
 import { AppLink } from "@life-os/kernel/react";
 import { Card, CardHeader, cn, EmptyState, Ring } from "@life-os/ui";
 import { criterionLabel, dayInfo, quotaState } from "./engine";
-import { useHabitsData } from "./hooks";
+import { useHabitsData, useRoutinesData } from "./hooks";
 import { HabitIcon, LogControl, QuotaLine } from "./ui";
 
 /**
@@ -11,13 +11,14 @@ import { HabitIcon, LogControl, QuotaLine } from "./ui";
  */
 export function TodayHabitsWidget() {
   const { data, idx } = useHabitsData();
+  const routines = useRoutinesData().data?.routines ?? [];
   const today = localDate();
   if (!data) return null;
   const rows = data.habits.map((h) => ({ h, i: dayInfo(h, idx, today, today), q: quotaState(h, idx, today, today) }));
   const due = rows.filter(({ i }) => i.required).sort((a, b) => Number(b.h.priority) - Number(a.h.priority) || (a.h.preferredAt ?? 9999) - (b.h.preferredAt ?? 9999));
   const flexible = rows.filter(({ q, i }) => q && (!q.met || i.state === "done"));
   const done = due.filter(({ i }) => i.state === "done").length;
-  const routineHabits = new Set(data.routines.flatMap((r) => r.steps.map((s) => s.habitId).filter(Boolean)));
+  const routineHabits = new Set(routines.flatMap((r) => r.steps.flatMap((s) => (s.ref?.type === "habit" ? [s.ref.id] : []))));
 
   return (
     <Card>

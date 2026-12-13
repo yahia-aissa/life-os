@@ -7,6 +7,7 @@ import type { Habit, HabitLog } from "./types";
 
 vi.mock("./HabitsPage", () => ({ HabitsPage: () => null, HABITS_TABS: [{ value: "overview", label: "x", icon: "x" }] }));
 vi.mock("./TodayHabitsWidget", () => ({ TodayHabitsWidget: () => null }));
+vi.mock("./TodayRoutinesWidget", () => ({ TodayRoutinesWidget: () => null }));
 
 const setup = async (extra: ReturnType<typeof defineModule>[] = []) => {
   const kernel = await createKernel({ modules: [habitsModule, ...extra], dbName: `hab-${Date.now()}-${Math.random()}` });
@@ -260,17 +261,6 @@ describe("habits service", () => {
     const rows = await s.logsOf(h.id);
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ value: 22, status: "done" });
-  });
-
-  it("a routine step linked to a habit records the same practice", async () => {
-    const { s } = await setup();
-    const h = await s.saveHabit({ name: "أذكار الصباح" });
-    const r = await s.saveRoutine({ name: "الصباح", timeOfDay: "morning", steps: [{ title: "أذكار", minutes: 5, habitId: h.id }, { title: "ماء", minutes: 1 }] });
-    await s.toggleStep(r, "2026-12-13", r.steps[0]!.id);
-    await s.toggle(h.id, "2026-12-13"); // already done → toggling from the habits page clears it
-    await s.toggleStep(r, "2026-12-13", r.steps[0]!.id); // unchecking: nothing to clear
-    await s.toggleStep(r, "2026-12-13", r.steps[0]!.id); // checking again
-    expect(await s.logsOf(h.id)).toHaveLength(1);
   });
 
   it("reviews record decisions in the habit's history", async () => {

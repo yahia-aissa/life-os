@@ -156,35 +156,171 @@ export interface HabitTemplate extends BaseEntity {
 }
 
 /* ---------------------------------------------------------------------------
- * Routines (kept as they are; a step may point to a habit — the routine
- * system of the next phase builds on this)
+ * Routines (ADR-0013). The routine owns its definition, step order and
+ * sessions. Habits, tasks and other items are referenced, never copied; habit
+ * practices stay in the habit log, task state in the tasks module, actual time
+ * in the calendar's time entries.
  * ------------------------------------------------------------------------- */
+/** What a step is. "item" points to any entity (project, skill, a future specialized module…). */
+export type StepKind = "activity" | "guide" | "focus" | "break" | "habit" | "task" | "item";
+export const STEP_KIND_LABEL: Record<StepKind, string> = {
+  activity: "نشاط", guide: "تعليمات وإرشاد", focus: "فترة تركيز", break: "استراحة", habit: "عادة", task: "مهمة", item: "عنصر مرتبط",
+};
+export const STEP_KIND_ICON: Record<StepKind, string> = {
+  activity: "zap", guide: "book", focus: "target", break: "moon", habit: "habits", task: "tasks", item: "link",
+};
+
 export interface RoutineStep {
   id: string;
   title: string;
+  /** instructions shown while doing it */
+  notes?: string;
+  kind?: StepKind;
+  /** the original item (habit, task, project…) — a reference only */
+  ref?: { type: string; id: string } | null;
+  /** planned minutes (0 = untimed) */
   minutes: number;
-  /** checking the step logs this habit (same record, no copy) */
+  icon?: string;
+  /** optional steps can be skipped without making the session incomplete */
+  optional?: boolean;
+  /** false = no "skip" button (the session can still be ended) */
+  skippable?: boolean;
+  /** when the step counts as done ("10 صفحات", "حتى أنهي الورد") */
+  criterion?: string;
+  /** mixed flow: this step keeps its place (everything before it first) */
+  fixed?: boolean;
+  /** label of a group of consecutive steps (one level, no nesting) */
+  group?: string | null;
+  /** @deprecated first version — read as ref {type:"habit"} */
   habitId?: string | null;
+}
+
+export type RoutineStatus = "active" | "planned" | "paused" | "archived";
+export const ROUTINE_STATUS_LABEL: Record<RoutineStatus, string> = { active: "نشط", planned: "مخطط له", paused: "متوقف مؤقتاً", archived: "مؤرشف" };
+
+/** sequential = in order · flexible = any order · mixed = "fixed" steps keep their place */
+export type RoutineFlow = "sequential" | "flexible" | "mixed";
+export const FLOW_LABEL: Record<RoutineFlow, string> = { sequential: "بالترتيب", flexible: "بأي ترتيب", mixed: "مختلط" };
+
+/** When the routine is due: the shared recurrence engine, a weekly/monthly quota, or on demand. */
+export type RoutineSchedule = HabitSchedule | { kind: "manual" };
+
+/**
+ * Another version of the same routine (short, weekend, Ramadan…): a choice
+ * and order of the routine's own steps — nothing duplicated.
+ */
+export interface RoutineVariant {
+  id: string;
+  name: string;
+  /** step ids of the routine, in this version's order */
+  stepIds: string[];
+  /** planned minutes changed in this version */
+  minutes: Record<string, number>;
+  /** applies on these days only (empty = any day) */
+  weekdays: number[];
+  from: string | null;
+  to: string | null;
+  /** goals planning period (a season), for its name */
+  periodId: string | null;
 }
 
 export interface Routine extends BaseEntity {
   name: string;
+  description?: string;
+  /** what the routine is for */
+  purpose?: string;
+  icon?: string;
+  color?: string | null;
+  /** free label (روتين الصباح، بداية العمل…) — examples, not a fixed list */
+  kind?: string;
   areaId?: string | null;
   timeOfDay: TimeOfDay;
+  /** preferred start, minutes after midnight */
+  preferredAt?: number | null;
+  schedule?: RoutineSchedule;
+  startDate?: string | null;
+  endDate?: string | null;
+  /** goals planning period (seasonal routine) */
+  periodId?: string | null;
+  status?: RoutineStatus;
+  flow?: RoutineFlow;
   steps: RoutineStep[];
+  variants?: RoutineVariant[];
+  /** what has to be true to start ("بعد صلاة الفجر") */
+  conditions?: string;
+  notes?: string;
+  reminder?: { at: number } | null;
+  favorite?: boolean;
   order: number;
+  archivedAt?: string | null;
+  history?: { date: string; kind: "created" | "steps" | "status" | "schedule" | "review"; note: string }[];
 }
 
+export type SessionStatus = "running" | "paused" | "completed" | "partial" | "ended" | "skipped";
+export const SESSION_STATUS_LABEL: Record<SessionStatus | "scheduled", string> = {
+  scheduled: "مجدولة", running: "قيد التنفيذ", paused: "متوقفة مؤقتاً", completed: "مكتملة", partial: "مكتملة جزئياً", ended: "منتهية مبكراً", skipped: "متخطاة",
+};
+export type StepStatus = "pending" | "active" | "done" | "partial" | "skipped";
+export const STEP_STATUS_LABEL: Record<StepStatus, string> = { pending: "لم تبدأ", active: "قيد التنفيذ", done: "مكتملة", partial: "مكتملة جزئياً", skipped: "متخطاة" };
+
+/** A step as it was when the session started (later edits never rewrite history). */
+export type StepSnapshot = Required<Pick<RoutineStep, "id" | "title" | "minutes">> & Pick<RoutineStep, "notes" | "kind" | "ref" | "icon" | "optional" | "skippable" | "criterion" | "fixed" | "group">;
+
+/** What happened to one step in a session. */
+export interface StepExecution {
+  stepId: string;
+  status: StepStatus;
+  /** time spent on it while it was the current step (pauses excluded) */
+  activeMs: number;
+  /** when it last became current (null = not current) */
+  since: string | null;
+  doneAt: string | null;
+  value?: number | null;
+  note?: string;
+  /** the habit practice this step recorded or used (same record as the habit page) */
+  habit?: { habitId: string; date: string; added: number | null; created: boolean } | null;
+  /** the original task this step completed */
+  task?: { taskId: string; changed: boolean } | null;
+}
+
+/** One session of a routine (the actual execution). First-version rows only have `done`. */
 export interface RoutineRun extends BaseEntity {
   routineId: string;
+  /** local day the session belongs to (its start day, also after midnight) */
   date: string;
+  /** @deprecated first version: ids of checked steps */
   done: string[];
+  status?: SessionStatus;
+  variantId?: string | null;
+  /** name, flow and steps as they were at the start */
+  snapshot?: { name: string; flow: RoutineFlow; variant: string | null; steps: StepSnapshot[] };
+  steps?: StepExecution[];
+  current?: string | null;
+  startedAt?: string | null;
+  endedAt?: string | null;
+  pausedAt?: string | null;
+  pausedMs?: number;
+  /** the calendar time entry of this session (the only time record) */
+  entryId?: string | null;
+  note?: string;
+}
+
+/** A routine saved for reuse: steps without personal links or records. */
+export interface RoutineTemplate extends BaseEntity {
+  name: string;
+  description: string;
+  kind: string;
+  timeOfDay: TimeOfDay;
+  flow: RoutineFlow;
+  steps: Omit<StepSnapshot, "ref">[];
+  archivedAt: string | null;
 }
 
 declare module "@life-os/kernel" {
   interface KernelEvents {
     "habits.habit.completed": { habitId: string; name: string; date: string; areaId: string | null };
     "habits.routine.completed": { routineId: string; name: string; date: string };
+    "habits.session.finished": { routineId: string; sessionId: string; date: string; status: SessionStatus };
     /** published by the calendar's timer (ADR-0011); declared here too so this module can listen to it */
     "calendar.time.tracked": { entryId: string; minutes: number; ref: { type: string; id: string } | null };
   }

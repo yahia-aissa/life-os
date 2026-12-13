@@ -1,6 +1,6 @@
 import { AREA_COLORS, localDate, NO_REPEAT, WEEKDAY_NAMES, WEEK_START } from "@life-os/kernel";
 import { AreaOptions, useKernel, useLiveQuery } from "@life-os/kernel/react";
-import { Button, ChoiceChips, cn, Dialog, Field, Icon, Input, Select, Switch, Textarea } from "@life-os/ui";
+import { Button, ChoiceChips, cn, Dialog, Field, Icon, Input, Select, SwitchField, Textarea } from "@life-os/ui";
 import { useState } from "react";
 import { stackCycle, targetOn } from "./engine";
 import { useHabitsService } from "./hooks";
@@ -151,7 +151,7 @@ export function HabitDialog({ habit, from, habits, onClose, onSaved }: { habit?:
         <Field label="تاريخ البداية"><Input type="date" value={d.startDate} onChange={(e) => e.target.value && set({ startDate: e.target.value })} /></Field>
         <Field label="وقت الممارسة"><Select value={d.timeOfDay} onChange={(e) => set({ timeOfDay: e.target.value as TimeOfDay })}>{(Object.keys(TIME_OF_DAY_LABEL) as TimeOfDay[]).map((t) => <option key={t} value={t}>{TIME_OF_DAY_LABEL[t]}</option>)}</Select></Field>
       </div>
-      {!habit && <Switch checked={d.planned} onChange={(planned) => set({ planned })} label="مخطط لها (لا تبدأ متابعتها بعد)" />}
+      {!habit && <SwitchField checked={d.planned} onChange={(planned) => set({ planned })} label="مخطط لها (لا تبدأ متابعتها بعد)" />}
 
       <button type="button" onClick={() => setMore(!more)} className="flex items-center gap-2 text-sm text-accent">
         <Icon name={more ? "arrow-up" : "arrow-down"} className="size-4" />{more ? "إخفاء الخيارات المتقدمة" : "خيارات متقدمة: السبب، المحفزات، الربط بعادة، الموسم، العقبات، التذكير…"}
@@ -197,12 +197,12 @@ export function HabitDialog({ habit, from, habits, onClose, onSaved }: { habit?:
           </Group>
           <div className="grid gap-3 sm:grid-cols-2">
             <Group label="تذكير بالممارسة">
-              <Switch checked={d.reminder !== null} onChange={(v) => set({ reminder: v ? d.preferredAt ?? 8 * 60 : null })} label="تذكير يومي في وقت محدد" />
+              <SwitchField checked={d.reminder !== null} onChange={(v) => set({ reminder: v ? d.preferredAt ?? 8 * 60 : null })} label="تذكير يومي في وقت محدد" />
               {d.reminder !== null && <Input type="time" aria-label="وقت التذكير" value={hhmm(d.reminder)} onChange={(e) => set({ reminder: minutesOf(e.target.value) ?? d.reminder })} />}
             </Group>
             <div className="space-y-2 pt-5">
-              <Switch checked={d.priority} onChange={(priority) => set({ priority })} label="عادة ذات أولوية" />
-              <Switch checked={d.showStreak} onChange={(showStreak) => set({ showStreak })} label="إظهار سلسلة الاستمرار" />
+              <SwitchField checked={d.priority} onChange={(priority) => set({ priority })} label="عادة ذات أولوية" />
+              <SwitchField checked={d.showStreak} onChange={(showStreak) => set({ showStreak })} label="إظهار سلسلة الاستمرار" />
             </div>
           </div>
           <Field label="ملاحظات"><Textarea rows={2} value={d.notes} onChange={(e) => set({ notes: e.target.value })} /></Field>

@@ -86,6 +86,13 @@ import {
   PanelRightOpen,
   ChevronDown,
   Menu,
+  ChevronUp,
+  Copy,
+  Crosshair,
+  Pause,
+  Play,
+  SkipForward,
+  Undo2,
 } from "lucide-react";
 import {
   forwardRef,
@@ -187,6 +194,13 @@ const icons: Record<string, LucideIcon> = {
   "sidebar-collapse": PanelRightClose,
   "sidebar-expand": PanelRightOpen,
   "chevron-down": ChevronDown,
+  "chevron-up": ChevronUp,
+  copy: Copy,
+  target: Crosshair,
+  play: Play,
+  pause: Pause,
+  skip: SkipForward,
+  undo: Undo2,
   "menu": Menu,
 };
 
@@ -312,6 +326,29 @@ export function Switch({ checked, onChange, label, className }: { checked: boole
     >
       <span className={cn("absolute size-5 rounded-full bg-white shadow transition-[inset-inline-start]", checked ? "start-[18px]" : "start-0.5")} />
     </button>
+  );
+}
+
+/** A checkbox with its label visible beside it (the whole row toggles). */
+export function CheckboxField({ checked, onChange, label, className }: { checked: boolean; onChange: (v: boolean) => void; label: string; className?: string }) {
+  return (
+    <div className={cn("flex items-start gap-2.5", className)}>
+      <span className="pt-0.5"><Checkbox checked={checked} onChange={onChange} label={label} /></span>
+      <button type="button" tabIndex={-1} onClick={() => onChange(!checked)} className="text-start text-sm">{label}</button>
+    </div>
+  );
+}
+
+/** A switch with its label visible beside it (the whole row toggles). */
+export function SwitchField({ checked, onChange, label, hint, className }: { checked: boolean; onChange: (v: boolean) => void; label: string; hint?: string; className?: string }) {
+  return (
+    <div className={cn("flex items-center gap-2.5", className)}>
+      <Switch checked={checked} onChange={onChange} label={label} />
+      <button type="button" tabIndex={-1} onClick={() => onChange(!checked)} className="text-start text-sm">
+        {label}
+        {hint && <span className="block text-[11px] text-muted">{hint}</span>}
+      </button>
+    </div>
   );
 }
 

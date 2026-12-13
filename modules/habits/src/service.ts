@@ -1,8 +1,8 @@
 import { addDays, localDate, NO_REPEAT, nowIso, uuidv7, type ModuleContext } from "@life-os/kernel";
 import { indexLogs, logOf, normalizeHabit, outcome, stackCycle, targetOn, type StoredHabit } from "./engine";
-import type { Habit, HabitLog, HabitPlan, HabitSchedule, HabitStatus, HabitTemplate, LogStatus, Pause, Routine, RoutineRun, RoutineStep, SeasonOverride } from "./types";
+import type { Habit, HabitLog, HabitPlan, HabitSchedule, HabitStatus, HabitTemplate, LogStatus, Pause, SeasonOverride } from "./types";
 
-const isDay = (d: unknown): d is string => {
+export const isDay = (d: unknown): d is string => {
   if (typeof d !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(d)) return false;
   const [y, m, x] = d.split("-").map(Number) as [number, number, number];
   const t = new Date(Date.UTC(y, m - 1, x));
@@ -17,25 +17,15 @@ export type HabitInput = Partial<Omit<Habit, "id" | "createdAt" | "updatedAt" | 
   targetFrom?: string;
 };
 
-export const STARTER_ROUTINE: { name: string; timeOfDay: Routine["timeOfDay"]; steps: Omit<RoutineStep, "id">[] } = {
-  name: "روتين الصباح",
-  timeOfDay: "morning",
-  steps: [
-    { title: "صلاة الفجر", minutes: 10 },
-    { title: "أذكار الصباح", minutes: 5 },
-    { title: "كوب ماء + تمارين خفيفة", minutes: 15 },
-    { title: "مراجعة أولويات اليوم", minutes: 5 },
-  ],
-};
 
-function validSchedule(s: HabitSchedule): HabitSchedule {
+export function validSchedule(s: HabitSchedule): HabitSchedule {
   if (s.kind === "quota") {
     const max = s.per === "week" ? 7 : 31;
     if (!Number.isFinite(s.times) || s.times < 1 || s.times > max) throw new Error(`العدد المطلوب بين 1 و${max}`);
     return { kind: "quota", per: s.per, times: Math.floor(s.times) };
   }
   const r = { ...NO_REPEAT, ...s.rule, interval: Math.max(1, Math.floor(s.rule.interval || 1)) };
-  if (r.freq === "none") throw new Error("اختر تكراراً للعادة");
+  if (r.freq === "none") throw new Error("اختر تكراراً");
   if (r.freq === "weekly" && !r.days.length) throw new Error("اختر يوماً واحداً على الأقل");
   return { kind: "rule", rule: r };
 }
@@ -43,8 +33,6 @@ function validSchedule(s: HabitSchedule): HabitSchedule {
 export function createHabitsService(ctx: ModuleContext) {
   const habits = ctx.repository<Habit>("habits", "habit");
   const logs = ctx.repository<HabitLog>("logs", "habit-log");
-  const routines = ctx.repository<Routine>("routines", "routine");
-  const runs = ctx.repository<RoutineRun>("runs", "routine-run");
   const templates = ctx.repository<HabitTemplate>("templates", "habit-template");
 
   const listHabits = async (opts: { includeArchived?: boolean } = {}) =>
@@ -64,7 +52,7 @@ export function createHabitsService(ctx: ModuleContext) {
   const note = (h: Habit, kind: Habit["history"][number]["kind"], text: string) => [...h.history, { date: localDate(), kind, note: text }];
 
   const service = {
-    habits, logs, routines, runs, templates,
+    habits, logs, templates,
     listHabits, getHabit,
 
     /* -------------------------------- habits ------------------------------- */
@@ -283,36 +271,6 @@ export function createHabitsService(ctx: ModuleContext) {
     },
     removeTemplate: (id: string) => templates.remove(id),
 
-    /* ------------------------------- routines ------------------------------- */
-    async saveRoutine(input: { id?: string; name: string; timeOfDay: Routine["timeOfDay"]; areaId?: string | null; steps: Array<Omit<RoutineStep, "id"> & { id?: string }> }) {
-      const steps = input.steps.filter((s) => s.title.trim()).map((s) => ({ id: s.id ?? uuidv7(), title: s.title.trim(), minutes: Math.max(0, s.minutes), habitId: s.habitId ?? null }));
-      const areaId = input.areaId ?? null;
-      if (input.id) return routines.update(input.id, { name: input.name, timeOfDay: input.timeOfDay, areaId, steps });
-      return routines.create({ name: input.name, timeOfDay: input.timeOfDay, areaId, steps, order: await routines.table.count() });
-    },
-
-    /** Checking a step that points to a habit records the habit's practice (the same record). */
-    async toggleStep(routine: Routine, date: string, stepId: string) {
-      const run = await runs.table.where("[routineId+date]").equals([routine.id, date]).filter((r) => r.deletedAt === null).first();
-      const done = new Set(run?.done ?? []);
-      const checking = !done.has(stepId);
-      if (checking) done.add(stepId);
-      else done.delete(stepId);
-      const next = routine.steps.map((s) => s.id).filter((id) => done.has(id));
-      if (run) await runs.update(run.id, { done: next });
-      else await runs.create({ routineId: routine.id, date, done: next });
-      const step = routine.steps.find((s) => s.id === stepId);
-      if (step?.habitId && (await getHabit(step.habitId))) {
-        const h = (await getHabit(step.habitId))!;
-        const cur = await findLog(h.id, date);
-        if (checking && outcome(cur, targetOn(h, date)) !== "done") await service.log(h.id, date, { status: "done", value: targetOn(h, date), via: "routine" });
-        // un-checking removes only a practice the routine itself recorded
-        if (!checking && cur?.via === "routine") await service.clear(h.id, date);
-      }
-      const complete = routine.steps.length > 0 && next.length === routine.steps.length;
-      if (complete && (run?.done.length ?? 0) < routine.steps.length) await ctx.events.emit("habits.routine.completed", { routineId: routine.id, name: routine.name, date });
-      return next;
-    },
   };
   return service;
 }

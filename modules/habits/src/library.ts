@@ -68,3 +68,83 @@ export const LIBRARY: { id: string; label: string; icon: string; habits: Library
     ],
   },
 ];
+
+/* ---------------------------------------------------------------------------
+ * Routine examples. Nothing is added until the person picks one and saves it
+ * in the builder; habit and task steps are matched there with existing items
+ * (or created, with consent) — never duplicated automatically.
+ * ------------------------------------------------------------------------- */
+export interface LibraryRoutine {
+  id: string;
+  name: string;
+  description: string;
+  kind: string;
+  timeOfDay: "morning" | "anytime" | "evening";
+  flow: "sequential" | "flexible" | "mixed";
+  steps: { title: string; minutes: number; kind: "activity" | "guide" | "focus" | "break" | "habit" | "task"; optional?: boolean; notes?: string; criterion?: string; group?: string }[];
+}
+
+export const ROUTINE_LIBRARY: LibraryRoutine[] = [
+  {
+    id: "morning", name: "روتين صباحي متوازن", description: "بداية هادئة: عبادة، حركة، ثم أولويات اليوم", kind: "روتين الصباح", timeOfDay: "morning", flow: "sequential",
+    steps: [
+      { title: "صلاة الفجر", minutes: 10, kind: "activity" },
+      { title: "أذكار الصباح", minutes: 7, kind: "habit", group: "الورد الصباحي" },
+      { title: "ورد القرآن", minutes: 10, kind: "habit", group: "الورد الصباحي" },
+      { title: "كوب ماء وتمدد خفيف", minutes: 10, kind: "activity" },
+      { title: "مراجعة أولويات اليوم", minutes: 5, kind: "guide", notes: "اختر ثلاث أولويات فقط" },
+    ],
+  },
+  {
+    id: "work-start", name: "روتين بداية العمل", description: "دخول منظم في يوم العمل", kind: "روتين بداية العمل", timeOfDay: "morning", flow: "sequential",
+    steps: [
+      { title: "مراجعة البريد والرسائل", minutes: 15, kind: "activity" },
+      { title: "تحديد مهمة اليوم الأهم", minutes: 5, kind: "task" },
+      { title: "فترة تركيز عميق", minutes: 50, kind: "focus" },
+      { title: "استراحة قصيرة", minutes: 10, kind: "break" },
+    ],
+  },
+  {
+    id: "learning", name: "روتين التعلم", description: "جلسة تعلم مركزة مع مراجعة", kind: "روتين التعلم والمطالعة", timeOfDay: "anytime", flow: "sequential",
+    steps: [
+      { title: "مراجعة ما تعلمته سابقاً", minutes: 10, kind: "activity" },
+      { title: "تعلم جديد", minutes: 40, kind: "focus" },
+      { title: "استراحة", minutes: 5, kind: "break" },
+      { title: "تلخيص بكلماتي", minutes: 10, kind: "activity", criterion: "خمس نقاط على الأقل" },
+    ],
+  },
+  {
+    id: "evening", name: "روتين المساء", description: "إغلاق اليوم بهدوء", kind: "روتين المساء", timeOfDay: "evening", flow: "flexible",
+    steps: [
+      { title: "أذكار المساء", minutes: 7, kind: "habit" },
+      { title: "تحضير الغد", minutes: 10, kind: "activity" },
+      { title: "مطالعة", minutes: 20, kind: "habit", optional: true },
+      { title: "يومياتي", minutes: 5, kind: "activity", optional: true },
+    ],
+  },
+  {
+    id: "ramadan", name: "روتين رمضان", description: "برنامج موسمي لأيام رمضان", kind: "الروتين الموسمي", timeOfDay: "anytime", flow: "mixed",
+    steps: [
+      { title: "السحور", minutes: 20, kind: "activity" },
+      { title: "ورد القرآن", minutes: 30, kind: "habit" },
+      { title: "أذكار وأدعية", minutes: 10, kind: "habit" },
+      { title: "قيلولة قصيرة", minutes: 20, kind: "break", optional: true },
+    ],
+  },
+  {
+    id: "weekend", name: "روتين يوم العطلة", description: "أبطأ وأخف، مع وقت للعائلة", kind: "روتين العطلة", timeOfDay: "morning", flow: "flexible",
+    steps: [
+      { title: "فطور مع العائلة", minutes: 40, kind: "activity" },
+      { title: "نشاط بدني", minutes: 30, kind: "habit" },
+      { title: "ترتيب المنزل", minutes: 30, kind: "activity", optional: true },
+    ],
+  },
+  {
+    id: "weekly-review", name: "روتين المراجعة الأسبوعية", description: "نظرة على الأسبوع وتخطيط القادم", kind: "روتين المراجعة والتخطيط", timeOfDay: "evening", flow: "sequential",
+    steps: [
+      { title: "تفريغ الأفكار المعلقة", minutes: 10, kind: "activity" },
+      { title: "مراجعة الأهداف والمهام", minutes: 20, kind: "guide", notes: "من صفحة «المراجعات» أو «الأهداف»" },
+      { title: "تخطيط الأسبوع القادم", minutes: 20, kind: "activity", notes: "من «التقويم ← البرنامج الأسبوعي»" },
+    ],
+  },
+];

@@ -128,6 +128,16 @@ export const planningModule = defineModule({
         },
       },
       {
+        name: "planning_get_task",
+        description: "قراءة مهمة واحدة وحالتها",
+        mutates: false,
+        input: z.object({ taskId: z.string() }),
+        execute: async (input) => {
+          const t = await service.repo.get((input as { taskId: string }).taskId);
+          return t && !t.deletedAt ? { id: t.id, title: t.title, status: t.status, dueDate: t.dueDate } : null;
+        },
+      },
+      {
         name: "planning_list_tasks",
         description: "عرض مهام المستخدم حسب العرض: today | upcoming | all | done",
         mutates: false,

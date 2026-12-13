@@ -25,10 +25,13 @@ export function HabitsPage() {
   const { data } = useHabitsData();
   const [id, setId] = useQueryParam("id");
   const [tabParam, setTab] = useQueryParam("tab");
+  const [run] = useQueryParam("run");
   const [dialog, setDialog] = useState<{ type: "new"; from?: LibraryHabit } | { type: "library" } | { type: "review" } | null>(null);
   if (!data) return null;
   if (id) return <div className="mx-auto max-w-5xl"><HabitDetail key={id} habitId={id} onBack={() => setId(null)} /></div>;
   const tab: HabitsTab = HABITS_TABS.some((t) => t.value === tabParam) ? (tabParam as HabitsTab) : "overview";
+  // execution mode: the routine alone, without the page's header and tabs
+  if (tab === "routines" && run) return <div className="mx-auto max-w-6xl pt-2"><RoutinesView /></div>;
   const open = (x: string) => { setTab(null); setId(x); };
 
   return (

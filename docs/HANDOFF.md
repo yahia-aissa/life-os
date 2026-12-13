@@ -60,6 +60,9 @@ Plain `pnpm dev` runs the local-only app (no account, no sync).
      + navigation registry, grouped/collapsible sidebar, quick access, projects page, command palette actions (ADR-0010, `docs/NAVIGATION.md`)
      + time system (ADR-0011) — all published to `main` on 2026-12-13.
    - Branch `claude/habits-system`: advanced habits (ADR-0012, `docs/specs/habits.md`) — not published yet.
+   - Branch `claude/routine-system` (built on `claude/habits-system`, so it contains it): the routine system (ADR-0013,
+     `docs/specs/routines.md`) and the foundation integration review (`docs/FOUNDATION-REVIEW.md`) — not published yet.
+     Merging this one branch publishes both.
    - Ask the user before merging to `main` (merging deploys).
 1. **Friends' accounts.** The user wants friends (Telegram) to install the app, each with their own account.
    - Blocker: the default SMTP won't send confirmation mails to them.

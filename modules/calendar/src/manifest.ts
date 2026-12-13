@@ -1,4 +1,4 @@
-import { addDays, defineModule, localDate, matchesSearch, metricsProvider } from "@life-os/kernel";
+import { addDays, defineModule, localDate, matchesSearch, metricsProvider, NO_REPEAT } from "@life-os/kernel";
 import { z } from "zod";
 import { CALENDAR_TABS, CalendarPage } from "./CalendarPage";
 import { conflictKeys, dayLoad, distribution, expand, freeSlots, minutesOf, parseTime, plannedVsTracked, toTimeInput } from "./schedule";
@@ -197,14 +197,13 @@ export const calendarModule = defineModule({
       },
       {
         name: "calendar_blocks_for",
-        description: "الأوقات المخصصة في البرنامج لعنصر (مهمة، مشروع، عادة…) من اليوم فصاعداً، بالإشارة إليه",
+        description: "الأوقات المخصصة في البرنامج لعنصر (مهمة، مشروع، عادة، روتين…) أو لكل عناصر نوع، من تاريخ (اليوم افتراضياً)، بالإشارة إليه",
         mutates: false,
-        input: z.object({ type: z.string(), id: z.string(), days: z.number().min(1).max(90).default(30) }),
+        input: z.object({ type: z.string(), id: z.string().optional(), days: z.number().min(1).max(90).default(30), from: day.optional() }),
         execute: async (input) => {
-          const { type, id, days } = input as { type: string; id: string; days: number };
-          const from = localDate();
+          const { type, id, days, from = localDate() } = input as { type: string; id?: string; days: number; from?: string };
           const { occ } = await service.load(from, addDays(from, days - 1));
-          return occ.filter((o) => o.event.ref?.type === type && o.event.ref.id === id && !o.continued).map((o) => ({ date: o.date, start: o.start === null ? null : toTimeInput(o.start), end: o.end === null ? null : toTimeInput(o.end), title: o.title, status: o.status, repeating: o.event.rule.freq !== "none" }));
+          return occ.filter((o) => o.event.ref?.type === type && (!id || o.event.ref.id === id) && !o.continued).map((o) => ({ id: o.event.ref!.id, eventId: o.event.id, date: o.date, start: o.start === null ? null : toTimeInput(o.start), end: o.end === null ? null : toTimeInput(o.end), title: o.title, status: o.status, repeating: o.event.rule.freq !== "none" }));
         },
       },
       {
@@ -223,6 +222,39 @@ export const calendarModule = defineModule({
         },
       },
       {
+        name: "calendar_pause_timer",
+        description: "إيقاف مؤقت لمؤقت تتبع الوقت (يُستأنف لاحقاً)",
+        mutates: true,
+        input: z.object({ entryId: z.string() }),
+        execute: async (input) => service.pauseTimer((input as { entryId: string }).entryId),
+      },
+      {
+        name: "calendar_resume_timer",
+        description: "استئناف مؤقت تتبع الوقت بعد إيقافه مؤقتاً",
+        mutates: true,
+        input: z.object({ entryId: z.string() }),
+        execute: async (input) => service.resumeTimer((input as { entryId: string }).entryId),
+      },
+      {
+        name: "calendar_stop_timer",
+        description: "إنهاء مؤقت تتبع الوقت وحفظ الوقت المسجل",
+        mutates: true,
+        input: z.object({ entryId: z.string() }),
+        execute: async (input) => service.stopTimer((input as { entryId: string }).entryId),
+      },
+      {
+        name: "calendar_log_time",
+        description: "تسجيل وقت فعلي يدوياً لنشاط سابق (HH:MM)، مرتبطاً بعنصر اختيارياً",
+        mutates: true,
+        input: z.object({ title: z.string().min(1), date: day, start: z.string(), end: z.string(), refType: z.string().optional(), refId: z.string().optional(), category: z.enum(["work", "focus", "learning", "project", "task", "habit", "routine", "family", "personal", "health", "rest", "free", "other", "appointment"]).optional() }),
+        execute: async (input) => {
+          const i = input as { title: string; date: string; start: string; end: string; refType?: string; refId?: string; category?: "routine" };
+          const start = parseTime(i.start), end = parseTime(i.end);
+          if (start === null || end === null) throw new Error("الوقت بصيغة HH:MM");
+          return service.addEntry({ title: i.title, date: i.date, start, end, ref: i.refType && i.refId ? { type: i.refType, id: i.refId } : null, category: i.category });
+        },
+      },
+      {
         name: "calendar_add",
         description: "إضافة موعد أو وقت مخصص لنشاط. الوقت بصيغة HH:MM. يمكن ربطه بعنصر (مهمة، مشروع…) دون نسخه",
         mutates: true,
@@ -230,11 +262,16 @@ export const calendarModule = defineModule({
           title: z.string().min(1), date: day, start: z.string().optional(), end: z.string().optional(),
           kind: z.enum(["event", "block"]).default("event"), flex: z.enum(["fixed", "flexible", "open"]).optional(),
           linkType: z.string().optional(), linkId: z.string().optional(),
+          /** repeat on these weekdays (0 = Sunday), or every day when "daily" */
+          repeat: z.union([z.literal("daily"), z.array(z.number().int().min(0).max(6)).min(1)]).optional(),
+          until: day.optional(),
+          category: z.enum(["work", "focus", "learning", "project", "task", "habit", "routine", "family", "personal", "health", "rest", "free", "other", "appointment"]).optional(),
         }),
         execute: async (input) => {
-          const i = input as { title: string; date: string; start?: string; end?: string; kind: "event" | "block"; flex?: "fixed" | "flexible" | "open"; linkType?: string; linkId?: string };
+          const i = input as { title: string; date: string; start?: string; end?: string; kind: "event" | "block"; flex?: "fixed" | "flexible" | "open"; linkType?: string; linkId?: string; repeat?: "daily" | number[]; until?: string; category?: "routine" };
           const start = i.start ? parseTime(i.start) : null;
-          return service.save({ title: i.title, date: i.date, start, end: i.end ? parseTime(i.end) : start === null ? null : start + 60, kind: i.kind, flex: i.flex, ref: i.linkType && i.linkId ? { type: i.linkType, id: i.linkId } : undefined });
+          const rule = i.repeat === "daily" ? { freq: "daily" as const, until: i.until ?? null } : i.repeat ? { freq: "weekly" as const, days: i.repeat, until: i.until ?? null } : undefined;
+          return service.save({ title: i.title, date: i.date, start, end: i.end ? parseTime(i.end) : start === null ? null : start + 60, kind: i.kind, flex: i.flex, ref: i.linkType && i.linkId ? { type: i.linkType, id: i.linkId } : undefined, ...(rule ? { rule: { ...NO_REPEAT, ...rule } } : {}), ...(i.category ? { category: i.category } : {}) });
         },
       },
     ];

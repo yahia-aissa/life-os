@@ -1,5 +1,5 @@
 import { addDays, formatTime, WEEKDAY_NAMES } from "@life-os/kernel";
-import { AreaOptions, useKernel, useLiveQuery } from "@life-os/kernel/react";
+import { AppLink, AreaOptions, useKernel, useLiveQuery } from "@life-os/kernel/react";
 import { Button, ChoiceChips, cn, Dialog, EntityPicker, Field, Icon, Input, Select, Switch, Textarea, type PickableItem } from "@life-os/ui";
 import { useState } from "react";
 import { useCalendarService, useSettings } from "./hooks";
@@ -33,7 +33,7 @@ export function newDraft(date: string, start: number | null, kind: CalendarEvent
   };
 }
 
-const LINKABLE = ["task", "project", "goal", "habit", "area", "learning-resource", "skill", "note", "vision", "core-value", "life-role"];
+const LINKABLE = ["task", "project", "goal", "habit", "routine", "area", "learning-resource", "skill", "note", "vision", "core-value", "life-role"];
 
 /**
  * Create or edit an event / time block. A repeating one asks how far an edit
@@ -227,6 +227,9 @@ export function ActivityDialog({ occurrence, draft: initial, onClose }: { occurr
                 <Icon name="check" className="size-3.5" />{habitLogged ? "سُجّلت الممارسة" : "تسجيل ممارسة العادة"}
               </Button>
             )}
+            {d.ref?.type === "routine" && refInfo && (
+              <AppLink to={`/habits?tab=routines&routine=${d.ref.id}`} className="inline-flex h-8 items-center gap-1 rounded-xl px-3 text-xs text-accent hover:bg-surface-2"><Icon name="play" className="size-3.5" />فتح الروتين وبدء جلسته</AppLink>
+            )}
             {d.ref?.type === "task" && refInfo && !refInfo.done && (
               <Button size="sm" variant="ghost" onClick={async () => { await kernel.runTool("planning_set_done", { taskId: d.ref!.id, done: true }); }}><Icon name="check" className="size-3.5" />تحديد المهمة منجزة</Button>
             )}
@@ -250,7 +253,7 @@ export function ActivityDialog({ occurrence, draft: initial, onClose }: { occurr
           title="ربط بعنصر"
           onClose={() => setPicking(false)}
           search={async (q): Promise<PickableItem[]> => (await kernel.entities.search(q, 40)).filter((x) => LINKABLE.includes(x.type) && x.type !== EVENT_ENTITY)}
-          onPick={(item) => set({ ref: { type: item.type, id: item.id }, ...(!d.title.trim() ? { title: item.title } : {}), ...(d.kind === "block" ? { category: ({ task: "task", project: "project", habit: "habit", "learning-resource": "learning", skill: "learning" } as Record<string, Category>)[item.type] ?? d.category } : {}) })}
+          onPick={(item) => set({ ref: { type: item.type, id: item.id }, ...(!d.title.trim() ? { title: item.title } : {}), ...(d.kind === "block" ? { category: ({ task: "task", project: "project", habit: "habit", routine: "routine", "learning-resource": "learning", skill: "learning" } as Record<string, Category>)[item.type] ?? d.category } : {}) })}
         />
       )}
     </Dialog>
