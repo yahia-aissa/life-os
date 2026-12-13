@@ -5,10 +5,10 @@
 ```
 apps/web (App Shell)      ← يسجّل الوحدات، يبني المسارات، Ctrl+K، الإعدادات والنسخ الاحتياطي
    │
-modules/*                 ← planning · calendar · habits · goals · journal · notes · learning
+modules/*                 ← planning · calendar · habits · vision · goals · journal · notes · learning
    │                         reviews · analytics · assistant   (لا تستورد بعضها أبداً)
 packages/ui               ← نظام التصميم RTL + الرسوم البيانية
-packages/kernel           ← العقد، السجل، الأحداث، الروابط، التخزين المحلي، نقاط التوسع
+packages/kernel           ← العقد، السجل، الأحداث، الروابط، مجالات الحياة (ADR-0007)، التخزين المحلي، نقاط التوسع
 ```
 
 ## عقد الوحدة (Module Contract)

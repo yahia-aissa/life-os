@@ -1,8 +1,10 @@
 import { createContext, useCallback, useContext, useSyncExternalStore, type AnchorHTMLAttributes, type MouseEvent, type ReactNode } from "react";
+import { useLiveQuery } from "dexie-react-hooks";
+import { DEFAULT_AREAS, mergeAreas, type LifeArea } from "./areas";
 import type { Kernel } from "./kernel";
 import type { ModuleContext } from "./module";
 
-export { useLiveQuery } from "dexie-react-hooks";
+export { useLiveQuery };
 
 /**
  * Router-agnostic navigation. Modules never touch `window.location`: the app
@@ -84,4 +86,16 @@ export function AppLink({ to, onClick, ...props }: AnchorHTMLAttributes<HTMLAnch
       {...props}
     />
   );
+}
+
+/**
+ * The person's life areas, live (updates when they are edited on any device).
+ * Hidden areas are left out unless `includeHidden`; use `areaOf` to name an
+ * item's area, hidden or not.
+ */
+export function useAreas(options?: { includeHidden?: boolean }): { areas: LifeArea[]; areaOf: (id: string | null | undefined) => LifeArea | undefined } {
+  const kernel = useKernel();
+  const all = useLiveQuery(async () => mergeAreas(await kernel.areas.table.toArray()), [kernel]) ?? (DEFAULT_AREAS as LifeArea[]);
+  const areas = options?.includeHidden ? all : all.filter((a) => !a.hidden);
+  return { areas, areaOf: (id) => (id ? all.find((a) => a.id === id) : undefined) };
 }

@@ -1,5 +1,5 @@
-import { areaById, formatDay, LIFE_AREAS } from "@life-os/kernel";
-import { AppLink, useKernel } from "@life-os/kernel/react";
+import { formatDay } from "@life-os/kernel";
+import { AppLink, useAreas, useKernel } from "@life-os/kernel/react";
 import { Badge, Button, Card, Checkbox, cn, EmptyState, EntityPicker, Icon, IconBubble, Input, PageHeader, Progress } from "@life-os/ui";
 import { useState, type FormEvent } from "react";
 import { GoalDialog, ProjectDialog } from "./dialogs";
@@ -22,6 +22,7 @@ const EXAMPLES = [
 
 export function GoalsPage() {
   const { service, data } = useGoalsData();
+  const { areas } = useAreas();
   const [area, setArea] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [goalDialog, setGoalDialog] = useState<Goal | "new" | null>(null);
@@ -36,7 +37,7 @@ export function GoalsPage() {
       <PageHeader title="الأهداف والمشاريع" subtitle="من الرؤية إلى المهمة القادمة — كل شيء مترابط." action={<Button onClick={() => setGoalDialog("new")}><Icon name="plus" className="size-4" />هدف جديد</Button>} />
 
       <div className="mb-5 flex gap-2 overflow-x-auto pb-1">
-        {[{ id: null, name: "الكل", icon: "layers" }, ...LIFE_AREAS].map((a) => {
+        {[{ id: null, name: "الكل", icon: "layers" }, ...areas].map((a) => {
           const n = active.filter((v) => !a.id || v.goal.areaId === a.id).length;
           const on = area === a.id;
           return (
@@ -83,7 +84,7 @@ export function GoalsPage() {
 
 function GoalCard({ view, selected, onClick }: { view: GoalView; selected: boolean; onClick: () => void }) {
   const { goal, progress } = view;
-  const area = areaById(goal.areaId);
+  const area = useAreas().areaOf(goal.areaId);
   const pace = PACE[paceStatus(goal, progress)];
   return (
     <button type="button" onClick={onClick} className={cn("w-full rounded-2xl border bg-surface p-4 text-start transition-colors", selected ? "border-accent ring-2 ring-accent/15" : "border-line hover:border-accent/40")}>
@@ -117,7 +118,7 @@ function GoalDetail({ view, onEdit }: { view: GoalView; onEdit: () => void }) {
   const service = useGoalsService();
   const kernel = useKernel();
   const { goal, progress } = view;
-  const area = areaById(goal.areaId);
+  const area = useAreas().areaOf(goal.areaId);
   const pace = PACE[paceStatus(goal, progress)];
   const [projectDialog, setProjectDialog] = useState<Project | "new" | null>(null);
   const [linking, setLinking] = useState(false);

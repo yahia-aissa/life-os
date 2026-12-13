@@ -60,6 +60,13 @@ import {
   Square,
   Volume2,
   VolumeOff,
+  Palette,
+  User,
+  ArrowUp,
+  ArrowDown,
+  Eye,
+  EyeOff,
+  Compass,
 } from "lucide-react";
 import {
   forwardRef,
@@ -132,6 +139,13 @@ const icons: Record<string, LucideIcon> = {
   "stop": Square,
   "volume": Volume2,
   "volume-off": VolumeOff,
+  "palette": Palette,
+  "user": User,
+  "arrow-up": ArrowUp,
+  "arrow-down": ArrowDown,
+  "eye": Eye,
+  "eye-off": EyeOff,
+  "compass": Compass,
 };
 
 export function Icon({ name, className }: { name: string; className?: string }) {

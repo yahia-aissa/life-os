@@ -1,5 +1,6 @@
 import type { z } from "zod";
 import type { EventBus, EventHandler, EventName } from "./events";
+import type { AreasApi } from "./areas";
 import type { LinksApi } from "./links";
 import type { Repository, BaseEntity } from "./repository";
 import type { Table } from "dexie";
@@ -198,6 +199,8 @@ export interface ModuleContext {
   moduleId: string;
   events: EventBus;
   links: LinksApi;
+  /** The person's life areas — shared by every module (read and edit). */
+  areas: AreasApi;
   /** Raw access to this module's own tables only. */
   table<T>(localName: string): Table<T, string>;
   /** Run another module's public tool (same as `kernel.runTool`). */

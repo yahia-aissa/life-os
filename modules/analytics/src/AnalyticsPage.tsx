@@ -1,5 +1,5 @@
-import { addDays, areaById, LIFE_AREAS, localDate, WEEKDAY_NAMES, type Metric } from "@life-os/kernel";
-import { useKernel, useLiveQuery } from "@life-os/kernel/react";
+import { addDays, localDate, WEEKDAY_NAMES, type Metric } from "@life-os/kernel";
+import { useAreas, useKernel, useLiveQuery } from "@life-os/kernel/react";
 import { BarChart, Card, CardHeader, EmptyState, Icon, LineChart, PageHeader, Signed, Stat, Tabs, type ChartPoint, type Tone } from "@life-os/ui";
 import { useState } from "react";
 import { areaShares, bestWeekday, biggestChanges, buckets, previousPeriod, type Range } from "./logic";
@@ -21,6 +21,7 @@ export function fmt(m: Pick<Metric, "value" | "format" | "suffix">): string {
 
 export function AnalyticsPage() {
   const kernel = useKernel();
+  const { areas, areaOf } = useAreas();
   const [range, setRange] = useState<Range>("quarter");
   const today = localDate();
 
@@ -50,7 +51,7 @@ export function AnalyticsPage() {
   const { up, down } = biggestChanges(data.current.metrics, data.previous.metrics);
   const best = bestWeekday(data.last28.map(({ date, report }) => ({ date, value: report.metrics.find((m) => m.id === "tasks-done")?.value ?? null })));
   const goalsAreas = new Set(Object.keys(metric("goals-progress")?.byArea ?? {}));
-  const neglected = LIFE_AREAS.filter((a) => goalsAreas.has(a.id) && (shares[a.id] ?? 0) < 8);
+  const neglected = areas.filter((a) => goalsAreas.has(a.id) && (shares[a.id] ?? 0) < 8);
 
   const insights: string[] = [];
   if (best) insights.push(`أكثر أيامك إنجازاً للمهام: ${WEEKDAY_NAMES[best.weekday]} (متوسط ${best.avg.toFixed(1)} مهمة). خطط لأصعب المهام فيه.`);
@@ -101,7 +102,7 @@ export function AnalyticsPage() {
               ) : (
                 <ul className="space-y-3">
                   {Object.entries(shares).sort((a, b) => b[1] - a[1]).map(([id, v]) => {
-                    const area = areaById(id);
+                    const area = areaOf(id);
                     return (
                       <li key={id} className="flex items-center gap-3 text-sm">
                         <Icon name={area?.icon ?? "layers"} className="size-4 text-muted" />

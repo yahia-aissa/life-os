@@ -1,5 +1,6 @@
 import type Dexie from "dexie";
 import type { Table } from "dexie";
+import { AREAS_SCHEMA, AREAS_TABLE, createAreasApi, type AreaRow, type AreasApi } from "./areas";
 import { createEventBus, type EventBus } from "./events";
 import { nowIso, uuidv7 } from "./ids";
 import { createLinksApi, LINKS_SCHEMA, LINKS_TABLE, type Link, type LinksApi } from "./links";
@@ -38,6 +39,8 @@ export interface Kernel {
   readonly modules: readonly ModuleManifest[];
   readonly events: EventBus;
   readonly links: LinksApi;
+  /** The person's life areas (built-in + their own), see ADR-0007. */
+  readonly areas: AreasApi;
   readonly db: Dexie;
   readonly nav: readonly (ModuleNavItem & { moduleId: string })[];
   readonly routes: readonly (ModuleRoute & { moduleId: string })[];
@@ -120,6 +123,7 @@ export async function createKernel(options: KernelOptions): Promise<Kernel> {
   const schema: Schema = {
     [LINKS_TABLE]: LINKS_SCHEMA,
     [ACTIVITY_TABLE]: ACTIVITY_SCHEMA,
+    [AREAS_TABLE]: AREAS_SCHEMA,
   };
   for (const m of modules) {
     for (const [local, spec] of Object.entries(m.storage?.tables ?? {})) {
@@ -134,6 +138,7 @@ export async function createKernel(options: KernelOptions): Promise<Kernel> {
   const events = createEventBus();
   const links = createLinksApi(db.table<Link, string>(LINKS_TABLE));
   const activity = db.table<ActivityEntry, string>(ACTIVITY_TABLE);
+  const areas = createAreasApi(db.table<AreaRow, string>(AREAS_TABLE), events);
 
   // Core activity log — feeds analytics, reviews and the AI assistant.
   const log = (kind: ActivityEntry["kind"]) =>
@@ -161,6 +166,7 @@ export async function createKernel(options: KernelOptions): Promise<Kernel> {
       moduleId: m.id,
       events,
       links,
+      areas,
       table,
       runTool: <T,>(name: string, input: unknown) => runToolImpl(name, input) as Promise<T>,
       repository: <T extends BaseEntity>(local: string, entityType: string) =>
@@ -190,6 +196,7 @@ export async function createKernel(options: KernelOptions): Promise<Kernel> {
     modules,
     events,
     links,
+    areas,
     db,
     nav: modules.flatMap((m) => withId(m, m.nav)).sort((a, b) => a.order - b.order),
     routes: modules.flatMap((m) => withId(m, m.routes)),

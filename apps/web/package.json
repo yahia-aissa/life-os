@@ -26,6 +26,7 @@
     "@life-os/module-notes": "workspace:*",
     "@life-os/module-planning": "workspace:*",
     "@life-os/module-reviews": "workspace:*",
+    "@life-os/module-vision": "workspace:*",
     "@life-os/ui": "workspace:*",
     "@supabase/supabase-js": "^2.120.0",
     "@tanstack/react-router": "^1.120.0",

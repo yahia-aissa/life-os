@@ -1,4 +1,5 @@
-import { addDays, formatDay, LIFE_AREAS, WEEKDAY_NAMES } from "@life-os/kernel";
+import { addDays, formatDay, WEEKDAY_NAMES } from "@life-os/kernel";
+import { useAreas } from "@life-os/kernel/react";
 import { Button, Checkbox, ChoiceChips, cn, Dialog, Field, Icon, IconBubble, Input, Select } from "@life-os/ui";
 import { useState } from "react";
 import { useHabitsService } from "./hooks";
@@ -64,6 +65,7 @@ const emptyDraft = (): Draft => ({ name: "", icon: "star", kind: "check", target
 
 export function HabitDialog({ open, onClose, habit }: { open: boolean; onClose: () => void; habit?: Habit }) {
   const service = useHabitsService();
+  const { areas, areaOf } = useAreas();
   const [draft, setDraft] = useState<Draft>(() => (habit ? { ...habit } : emptyDraft()));
   const set = (patch: Partial<Draft>) => setDraft((d) => ({ ...d, ...patch }));
   const scheduleType = draft.schedule.type;
@@ -147,7 +149,8 @@ export function HabitDialog({ open, onClose, habit }: { open: boolean; onClose: 
         <Field label="مجال الحياة">
           <Select value={draft.areaId ?? ""} onChange={(e) => set({ areaId: e.target.value || null })}>
             <option value="">بدون</option>
-            {LIFE_AREAS.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+            {areas.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+            {draft.areaId && !areas.some((a) => a.id === draft.areaId) && areaOf(draft.areaId) && <option value={draft.areaId}>{areaOf(draft.areaId)!.name}</option>}
           </Select>
         </Field>
       </div>
