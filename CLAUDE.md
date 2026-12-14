@@ -24,7 +24,7 @@ packages/kernel   Module contract, registry, event bus, links, storage, reposito
 packages/ui       Design system (Tailwind + RTL-safe components, icons)
 modules/<name>    One feature area per package. modules/planning is the REFERENCE MODULE.
 apps/web          App shell, router, module registration (src/modules.ts)
-docs/             ARCHITECTURE.md, MVP.md, adr/
+docs/             ARCHITECTURE.md, NAVIGATION.md, adr/, specs/
 ```
 
 ## Hard rules (CI enforces the first three)
@@ -73,7 +73,8 @@ docs/             ARCHITECTURE.md, MVP.md, adr/
 1. Check docs/ARCHITECTURE.md first: does an existing module already own this data? Extend it instead.
 2. Copy the structure of `modules/planning`: `types.ts → service.ts (+ .test.ts) → hooks.ts → components → manifest.ts → index.ts`.
 3. Declare tables in `manifest.storage.tables` (first index must be `id`).
-4. Declare its pages in `nav` with the right `group` (no group = specialized module, e.g. Quran, finance)
+4. Declare its pages in `nav` with the right `group` (no group = specialized module, e.g. Quran, finance; specialized modules
+   also set `sidebar: false` — no new sidebar heading; reached via quick access, Ctrl+K, their life area and Today — ADR-0014)
    and `children` for its tabs; read tabs from `?tab=`. See docs/NAVIGATION.md.
 5. Plug into the extension points that apply: `entities` (search/linking/pinning, with `plural`), `commands`
    (Ctrl+K quick actions), `agenda` (calendar), `metrics` (reviews/analytics), `aiTools` (assistant + other

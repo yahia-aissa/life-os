@@ -44,6 +44,12 @@ describe("navigation registry", () => {
     ]);
   });
 
+  it("a page with sidebar: false is left out of the sidebar but stays a page (search, pins)", () => {
+    const hidden = normalizeNav([{ label: "القرآن", icon: "book", path: "/quran", order: 1, moduleId: "quran", sidebar: false }, ...entries]);
+    expect(groupNav(hidden).flatMap((g) => g.entries.map((e) => e.path)).filter((p) => p === "/quran")).toHaveLength(1); // only quranLike
+    expect(hidden.find((e) => e.path === "/quran" && !e.sidebar)).toBeTruthy();
+  });
+
   it("finds the active page and section, including old routes", () => {
     expect(findActive(entries, "/vision?tab=values").child?.id).toBe("values");
     expect(findActive(entries, "/vision").child?.id).toBe("home");

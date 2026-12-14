@@ -33,7 +33,8 @@ export function newDraft(date: string, start: number | null, kind: CalendarEvent
   };
 }
 
-const LINKABLE = ["task", "project", "goal", "habit", "routine", "area", "learning-resource", "skill", "note", "vision", "core-value", "life-role"];
+/** Anything a module registers as an entity can be linked, except pages and calendar items themselves. */
+const NOT_LINKABLE = ["page", EVENT_ENTITY, "schedule-template"];
 
 /**
  * Create or edit an event / time block. A repeating one asks how far an edit
@@ -252,7 +253,7 @@ export function ActivityDialog({ occurrence, draft: initial, onClose }: { occurr
         <EntityPicker
           title="ربط بعنصر"
           onClose={() => setPicking(false)}
-          search={async (q): Promise<PickableItem[]> => (await kernel.entities.search(q, 40)).filter((x) => LINKABLE.includes(x.type) && x.type !== EVENT_ENTITY)}
+          search={async (q): Promise<PickableItem[]> => (await kernel.entities.search(q, 40)).filter((x) => !NOT_LINKABLE.includes(x.type))}
           onPick={(item) => set({ ref: { type: item.type, id: item.id }, ...(!d.title.trim() ? { title: item.title } : {}), ...(d.kind === "block" ? { category: ({ task: "task", project: "project", habit: "habit", routine: "routine", "learning-resource": "learning", skill: "learning" } as Record<string, Category>)[item.type] ?? d.category } : {}) })}
         />
       )}

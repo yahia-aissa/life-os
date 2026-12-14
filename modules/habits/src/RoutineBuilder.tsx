@@ -10,7 +10,8 @@ import { FLOW_LABEL, STEP_KIND_LABEL, TIME_OF_DAY_LABEL, type RoutineFlow, type 
 import { Group } from "./ui";
 
 type Draft = RoutineStep & { id: string };
-const LINKABLE_ITEMS = ["project", "goal", "learning-resource", "skill", "note", "area", "core-value", "life-role"];
+/** "Linked item" steps accept any entity a module registers (habits and tasks have their own step kinds). */
+const NOT_ITEMS = ["habit", "task", "page", "routine", "event", "schedule-template"];
 
 /** Where a new routine starts from: empty, one of the person's templates, or a built-in example. */
 export type BuilderSource = { template: Pick<RoutineTemplate, "name" | "description" | "kind" | "timeOfDay" | "flow" | "steps"> } | { library: LibraryRoutine } | null;
@@ -273,7 +274,7 @@ export function RoutineBuilder({ routine, source, onDone, onCancel }: { routine?
         <EntityPicker
           title={pick.kind === "habit" ? "اختر عادة" : pick.kind === "task" ? "اختر مهمة" : "اختر عنصراً (مشروع، مهارة، مصدر تعلم…)"}
           onClose={() => setPick(null)}
-          search={async (q): Promise<PickableItem[]> => (await kernel.entities.search(q, 40)).filter((x) => (pick.kind === "item" ? LINKABLE_ITEMS.includes(x.type) : x.type === pick.kind))}
+          search={async (q): Promise<PickableItem[]> => (await kernel.entities.search(q, 40)).filter((x) => (pick.kind === "item" ? !NOT_ITEMS.includes(x.type) : x.type === pick.kind))}
           onPick={onPick}
         />
       )}

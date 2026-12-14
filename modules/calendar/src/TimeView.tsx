@@ -218,7 +218,7 @@ export function TimerCard({ entries, now, compact }: { entries: TimeEntry[]; now
         <EntityPicker
           title="ربط الوقت بعنصر"
           onClose={() => setPicking(false)}
-          search={async (q): Promise<PickableItem[]> => (await kernel.entities.search(q, 40)).filter((x) => ["task", "project", "goal", "learning-resource", "skill", "habit", "area"].includes(x.type))}
+          search={async (q): Promise<PickableItem[]> => (await kernel.entities.search(q, 40)).filter((x) => !["page", "event", "schedule-template"].includes(x.type))}
           onPick={(i) => { setRef({ type: i.type, id: i.id, title: i.title }); if (i.type === "learning-resource" || i.type === "skill") setCategory("learning"); }}
         />
       )}
@@ -259,7 +259,7 @@ function ManualEntryDialog({ onClose }: { onClose: () => void }) {
       {ref ? <p className="text-sm text-accent">مرتبط بـ: {ref.title} <button type="button" className="text-faint" onClick={() => setRef(null)}>إزالة</button></p> : <Button size="sm" variant="subtle" onClick={() => setPicking(true)}><Icon name="link" className="size-3.5" />ربط بمهمة أو مشروع</Button>}
       <Field label="ملاحظات"><Input value={e.notes} onChange={(x) => set({ notes: x.target.value })} /></Field>
       {error && <p role="alert" className="text-sm text-danger">{error}</p>}
-      {picking && <EntityPicker title="ربط" onClose={() => setPicking(false)} search={async (q) => (await kernel.entities.search(q, 40)).filter((x) => ["task", "project", "goal", "learning-resource", "skill", "habit"].includes(x.type))} onPick={(i) => setRef({ type: i.type, id: i.id, title: i.title })} />}
+      {picking && <EntityPicker title="ربط" onClose={() => setPicking(false)} search={async (q) => (await kernel.entities.search(q, 40)).filter((x) => !["page", "event", "schedule-template", "area"].includes(x.type))} onPick={(i) => setRef({ type: i.type, id: i.id, title: i.title })} />}
     </Dialog>
   );
 }

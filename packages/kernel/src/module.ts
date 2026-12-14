@@ -39,6 +39,12 @@ export interface ModuleNavItem {
   pinnable?: boolean;
   /** Extra words the search should match. */
   keywords?: string[];
+  /**
+   * false = not listed in the sidebar or the phone menu; still a page for the
+   * search, quick access (pins), life-area links and direct links. Lets a
+   * specialized module live without adding a sidebar heading.
+   */
+  sidebar?: boolean;
 }
 
 /**

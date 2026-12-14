@@ -50,11 +50,13 @@ export interface NavEntry {
   /** Can be pinned to quick access (default true). */
   pinnable: boolean;
   keywords: string[];
+  /** Listed in the sidebar and the phone menu (default true). */
+  sidebar: boolean;
 }
 
 export const PAGE_ENTITY = "page";
 
-type NavInput = { label: string; icon: string; path: string; order: number; moduleId: string; id?: string; group?: NavGroupId; children?: NavChild[]; match?: string[]; pinnable?: boolean; keywords?: string[] };
+type NavInput = { label: string; icon: string; path: string; order: number; moduleId: string; id?: string; group?: NavGroupId; children?: NavChild[]; match?: string[]; pinnable?: boolean; keywords?: string[]; sidebar?: boolean };
 
 export function normalizeNav(items: NavInput[]): NavEntry[] {
   return items
@@ -71,6 +73,7 @@ export function normalizeNav(items: NavInput[]): NavEntry[] {
       match: i.match ?? [],
       pinnable: i.pinnable ?? true,
       keywords: i.keywords ?? [],
+      sidebar: i.sidebar ?? true,
     }))
     .sort((a, b) => groupOrder(a.group) - groupOrder(b.group) || a.order - b.order);
 }
@@ -79,7 +82,7 @@ const groupOrder = (g: NavGroupId) => NAV_GROUPS.find((x) => x.id === g)?.order 
 
 /** Groups in display order, each with its pages; empty groups are left out. */
 export function groupNav(entries: NavEntry[]): { id: NavGroupId; label: string; entries: NavEntry[] }[] {
-  return NAV_GROUPS.map((g) => ({ ...g, entries: entries.filter((e) => e.group === g.id) })).filter((g) => g.entries.length > 0);
+  return NAV_GROUPS.map((g) => ({ ...g, entries: entries.filter((e) => e.group === g.id && e.sidebar) })).filter((g) => g.entries.length > 0);
 }
 
 function split(path: string): { pathname: string; params: URLSearchParams } {
