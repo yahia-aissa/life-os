@@ -65,6 +65,7 @@ Plain `pnpm dev` runs the local-only app (no account, no sync).
      Merging this one branch publishes both.
    - Habits, routines and the system audit were published to `main` on 2026-12-14.
    - Branch `claude/quran-module`: Quran module (ADR-0014, `docs/specs/quran.md`) — not published yet.
+   - Branch `claude/adhkar-module` (built on `claude/quran-module`, contains it): Adhkar & Dua (ADR-0015, `docs/specs/adhkar.md`) — not published yet.
    - Ask the user before merging to `main` (merging deploys).
 1. **Friends' accounts.** The user wants friends (Telegram) to install the app, each with their own account.
    - Blocker: the default SMTP won't send confirmation mails to them.

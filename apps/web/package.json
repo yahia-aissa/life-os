@@ -16,6 +16,7 @@
     "@fontsource/alexandria": "5.3.1",
     "@fontsource/ibm-plex-sans-arabic": "^5.2.0",
     "@life-os/kernel": "workspace:*",
+    "@life-os/module-adhkar": "workspace:*",
     "@life-os/module-analytics": "workspace:*",
     "@life-os/module-areas": "workspace:*",
     "@life-os/module-assistant": "workspace:*",

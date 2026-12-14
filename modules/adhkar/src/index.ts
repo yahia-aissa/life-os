@@ -1,0 +1,1 @@
+export { adhkarModule } from "./manifest";

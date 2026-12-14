@@ -329,6 +329,29 @@ export function Switch({ checked, onChange, label, className }: { checked: boole
   );
 }
 
+/**
+ * A quiet Islamic geometric pattern (eight-pointed stars, khatam) drawn in the
+ * current color at low opacity — for headers and reading surfaces. Decorative only.
+ */
+export function GeometricPattern({ className, opacity = 0.07 }: { className?: string; opacity?: number }) {
+  const id = useId();
+  return (
+    <svg aria-hidden className={cn("pointer-events-none absolute inset-0 size-full", className)} style={{ opacity }}>
+      <defs>
+        <pattern id={id} width="56" height="56" patternUnits="userSpaceOnUse">
+          <g fill="none" stroke="currentColor" strokeWidth="1">
+            <rect x="14" y="14" width="28" height="28" />
+            <rect x="14" y="14" width="28" height="28" transform="rotate(45 28 28)" />
+            <circle cx="28" cy="28" r="6" />
+            <path d="M0 0 L8 8 M56 0 L48 8 M0 56 L8 48 M56 56 L48 48" />
+          </g>
+        </pattern>
+      </defs>
+      <rect width="100%" height="100%" fill={`url(#${id})`} />
+    </svg>
+  );
+}
+
 /** A checkbox with its label visible beside it (the whole row toggles). */
 export function CheckboxField({ checked, onChange, label, className }: { checked: boolean; onChange: (v: boolean) => void; label: string; className?: string }) {
   return (
