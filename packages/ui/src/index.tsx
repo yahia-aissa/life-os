@@ -115,6 +115,9 @@ import {
   Mail,
   Handshake,
   CalendarHeart,
+  Newspaper,
+  Rss,
+  ExternalLink,
 } from "lucide-react";
 import {
   forwardRef,
@@ -247,6 +250,9 @@ const icons: Record<string, LucideIcon> = {
   mail: Mail,
   handshake: Handshake,
   occasion: CalendarHeart,
+  news: Newspaper,
+  rss: Rss,
+  external: ExternalLink,
 };
 
 export function Icon({ name, className }: { name: string; className?: string }) {

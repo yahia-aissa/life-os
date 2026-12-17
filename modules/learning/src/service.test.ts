@@ -187,3 +187,81 @@ describe("skills (ADR-0017)", () => {
     expect(await fresh.s.getSkill(k.id)).toMatchObject({ name: "العربية", current: "intermediate", roadmap: [{ title: "م" }] });
   });
 });
+
+import { articleDay, filterArticles, parseFeed, readFeed } from "./service";
+
+describe("news & knowledge (ADR-0021)", () => {
+  const RSS = `<?xml version="1.0"?><rss version="2.0"><channel><title>تقنية اليوم</title>
+    <item><title><![CDATA[الذكاء الاصطناعي &amp; التعليم]]></title><link>https://example.com/a1</link><pubDate>Wed, 16 Dec 2026 10:00:00 GMT</pubDate><description>&lt;p&gt;ملخص&lt;/p&gt;</description></item>
+    <item><title>بلا رابط</title></item>
+    <item><title>رابط نسبي</title><link>/a2</link></item>
+  </channel></rss>`;
+  const ATOM = `<feed xmlns="http://www.w3.org/2005/Atom"><title>Science</title>
+    <entry><title type="html">Black holes</title><link rel="alternate" href="https://sci.example.org/bh"/><published>2026-12-01T08:00:00Z</published></entry></feed>`;
+
+  it("reads RSS and Atom feeds: titles, links (relative resolved), dates; nothing invented", () => {
+    const r = parseFeed(RSS, "https://example.com/feed");
+    expect(r.title).toBe("تقنية اليوم");
+    expect(r.items.map((i) => [i.title, i.url])).toEqual([["الذكاء الاصطناعي & التعليم", "https://example.com/a1"], ["رابط نسبي", "https://example.com/a2"]]);
+    expect(r.items[0]).toMatchObject({ date: "2026-12-16", summary: "ملخص" });
+    expect(parseFeed(ATOM).items).toEqual([{ title: "Black holes", url: "https://sci.example.org/bh", date: "2026-12-01", summary: "" }]);
+    expect(() => parseFeed("<html><body>not a feed</body></html>")).toThrow(/ليس خلاصة/);
+  });
+
+  it("a site that refuses browser reading gives a plain error, never made-up items", async () => {
+    const refused = (async () => { throw new TypeError("Failed to fetch"); }) as unknown as typeof fetch;
+    await expect(readFeed("https://news.example.com/rss", refused)).rejects.toThrow(/تعذّر قراءة الخلاصة/);
+    const ok = (async () => new Response(RSS, { status: 200 })) as unknown as typeof fetch;
+    expect((await readFeed("https://example.com/feed", ok)).items).toHaveLength(2);
+    await expect(readFeed("ftp://x", ok)).rejects.toThrow();
+  });
+
+  it("articles are learning resources: one link saved once, reading list, favourites, takeaways, filters", async () => {
+    const { s } = await lib();
+    await s.addSuggestedInterests();
+    await s.addSuggestedInterests();
+    const ints = await s.listInterests();
+    expect(ints.map((i) => i.name)).toEqual(["التكنولوجيا", "الذكاء الاصطناعي", "الاقتصاد", "العلوم", "الثقافة"]);
+    const ai = ints[1]!, eco = ints[2]!;
+    await expect(s.saveSource({ name: "x", url: "example.com" })).rejects.toThrow();
+    const src = await s.saveSource({ name: "تقنية اليوم", url: "https://example.com", feedUrl: "https://example.com/feed", interestIds: [ai.id, "nope"] });
+    expect(src.interestIds).toEqual([ai.id]);
+    const a = (await s.saveArticle({ title: "الذكاء الاصطناعي والتعليم", url: "https://example.com/a1", sourceId: src.id, publishedAt: "2026-12-16", interestIds: [ai.id] })).article;
+    expect(a).toMatchObject({ kind: "article", status: "want", favorite: false, sourceId: src.id });
+    const again = await s.saveArticle({ title: "نسخة", url: "https://example.com/a1" });
+    expect(again).toMatchObject({ existed: true, article: { id: a.id } });
+    await expect(s.saveArticle({ title: "x", url: "https://e.com/x", publishedAt: "2026-02-30" })).rejects.toThrow();
+    const b = (await s.saveArticle({ title: "التضخم في 2026", url: "https://eco.example.com/b", interestIds: [eco.id], status: "done" })).article;
+    await s.toggleFavorite(b.id);
+    await s.addBenefit(a.id, "التعلم المخصص يرفع التحصيل");
+    await expect(s.addBenefit(a.id, " ")).rejects.toThrow();
+    const list = await s.listArticles();
+    const f = { q: "", interestId: "", sourceId: "", status: "" as const, period: "" as const };
+    expect(filterArticles(list, { ...f, status: "want" }, "2026-12-17").map((x) => x.title)).toEqual(["الذكاء الاصطناعي والتعليم"]);
+    expect(filterArticles(list, { ...f, status: "favorite" }, "2026-12-17").map((x) => x.id)).toEqual([b.id]);
+    expect(filterArticles(list, { ...f, interestId: eco.id }, "2026-12-17").map((x) => x.id)).toEqual([b.id]);
+    expect(filterArticles(list, { ...f, sourceId: src.id }, "2026-12-17").map((x) => x.id)).toEqual([a.id]);
+    expect(filterArticles(list, { ...f, q: "التحصيل" }, "2026-12-17").map((x) => x.id)).toEqual([a.id]);
+    expect(filterArticles(list, { ...f, period: "7" }, "2027-01-30")).toHaveLength(0);
+    expect(articleDay(list.find((x) => x.id === a.id)!)).toBe("2026-12-16");
+    // removing an interest or a source keeps the articles
+    await s.removeInterest(ai.id);
+    await s.removeSource(src.id);
+    const kept = (await s.listArticles()).find((x) => x.id === a.id)!;
+    expect(kept).toMatchObject({ sourceId: null, interestIds: [], benefits: ["التعلم المخصص يرفع التحصيل"] });
+    expect((await s.listSources())).toHaveLength(0);
+  });
+
+  it("older article rows (from the skills page) read with defaults; the library ignores articles; backup", async () => {
+    const { s, kernel } = await lib();
+    const k = await s.saveSkillFull({ name: "الاقتصاد", current: "beginner" });
+    await s.saveSkillResource({ kind: "article", title: "مقال قديم", url: "https://old.example.com", skillIds: [k.id] });
+    expect((await s.listArticles())[0]).toMatchObject({ title: "مقال قديم", interestIds: [], favorite: false, sourceId: null });
+    expect(await s.listBooks()).toHaveLength(0);
+    await s.saveInterest({ name: "الاقتصاد" });
+    const fresh = await lib();
+    await importBackup(fresh.kernel.db, await exportBackup(kernel.db), "replace");
+    expect((await fresh.s.listInterests()).map((i) => i.name)).toEqual(["الاقتصاد"]);
+    expect(await fresh.s.listArticles()).toHaveLength(1);
+  });
+});

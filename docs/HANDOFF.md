@@ -75,6 +75,8 @@ Plain `pnpm dev` runs the local-only app (no account, no sync).
      savings pot — not published yet.
    - Branch `claude/family` (built on `claude/finance`, so it contains it): family & relationships module (ADR-0020,
      `docs/specs/family.md`) — not published yet. Merging this one branch publishes both.
+   - Branch `claude/news` (built on `claude/family`, which contains `claude/finance`): news & general knowledge inside learning
+     (ADR-0021, `docs/specs/news.md`) — not published yet. Merging this one branch publishes finance, family and news.
    - Ask the user before merging to `main` (merging deploys).
 1. **Friends' accounts.** The user wants friends (Telegram) to install the app, each with their own account.
    - Blocker: the default SMTP won't send confirmation mails to them.

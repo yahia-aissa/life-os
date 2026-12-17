@@ -1,6 +1,6 @@
 import { addDays, localDate, matchesSearch, nowIso, uuidv7, type ModuleContext } from "@life-os/kernel";
 
-import { MASTERY, type Highlight, type LearningSettings, type Mastery, type ReadingStatus, type Resource, type ResourceKind, type RoadmapStage, type Session, type Skill, type SkillStatus } from "./types";
+import { MASTERY, SUGGESTED_INTERESTS, type Highlight, type Interest, type LearningSettings, type Mastery, type NewsSource, type ReadingStatus, type Resource, type ResourceKind, type RoadmapStage, type Session, type Skill, type SkillStatus } from "./types";
 
 const MAX_COVER_CHARS = 400_000;
 const isDay = (d: unknown): d is string => typeof d === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d);
@@ -64,12 +64,91 @@ export interface BookInput {
   finishedOn?: string | null;
 }
 
+/* --------------------------- news & knowledge (ADR-0021) --------------------------- */
+const isHttp = (u: string) => /^https?:\/\/[^\s]+$/i.test(u);
+const isDayStr = (d: unknown): d is string => typeof d === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(new Date(`${d}T00:00:00Z`).getTime()) && new Date(`${d}T00:00:00Z`).toISOString().slice(0, 10) === d;
+
+/** Article fields filled in for rows saved before ADR-0021 (or from the skills page). */
+export function normalizeArticle(r: Resource) {
+  return { ...normalizeResource(r), url: r.url ?? "", sourceId: r.sourceId ?? null, publishedAt: r.publishedAt ?? null, interestIds: r.interestIds ?? [], favorite: !!r.favorite };
+}
+export type Article = ReturnType<typeof normalizeArticle>;
+/** The day an article belongs to: its publication day, else the day it was saved. */
+export const articleDay = (a: Article) => a.publishedAt ?? localDate(new Date(a.createdAt));
+
+export interface ArticleFilter { q: string; interestId: string; sourceId: string; status: "" | "want" | "done" | "favorite"; period: "" | "7" | "30" | "365" }
+export function filterArticles(list: Article[], f: ArticleFilter, today: string) {
+  const from = f.period ? addDays(today, -Number(f.period) + 1) : "";
+  return list.filter((a) =>
+    (!f.interestId || a.interestIds.includes(f.interestId)) && (!f.sourceId || a.sourceId === f.sourceId) &&
+    (!f.status || (f.status === "favorite" ? a.favorite : f.status === "done" ? a.status === "done" : a.status !== "done")) &&
+    (!from || articleDay(a) >= from) && (!f.q || matchesSearch(`${a.title} ${a.author} ${a.summary} ${a.benefits.join(" ")}`, f.q)),
+  ).sort((a, b) => articleDay(b).localeCompare(articleDay(a)) || b.createdAt.localeCompare(a.createdAt));
+}
+
+/* A small, tolerant RSS 2.0 / Atom reader (no DOM needed): titles, links and dates only. */
+export interface FeedItem { title: string; url: string; date: string | null; summary: string }
+const decode = (s: string) => s
+  .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1")
+  .replace(/<[^>]+>/g, " ")
+  .replace(/&#x([0-9a-f]+);/gi, (_, h: string) => String.fromCodePoint(parseInt(h, 16)))
+  .replace(/&#(\d+);/g, (_, d: string) => String.fromCodePoint(Number(d)))
+  .replace(/&quot;/g, '"').replace(/&apos;|&#39;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&")
+  .replace(/\s+/g, " ").trim();
+const tag = (block: string, names: string[]) => {
+  for (const n of names) {
+    const m = new RegExp(`<${n}(?:\\s[^>]*)?>([\\s\\S]*?)</${n}>`, "i").exec(block);
+    if (m) return m[1]!;
+  }
+  return "";
+};
+export function parseFeed(xml: string, feedUrl = ""): { title: string; items: FeedItem[] } {
+  if (!/<(rss|feed|rdf:RDF)[\s>]/i.test(xml)) throw new Error("هذا الرابط ليس خلاصة RSS أو Atom");
+  const blocks = xml.match(/<item[\s>][\s\S]*?<\/item>/gi) ?? xml.match(/<entry[\s>][\s\S]*?<\/entry>/gi) ?? [];
+  const head = xml.split(/<item[\s>]|<entry[\s>]/i)[0] ?? "";
+  const items: FeedItem[] = [];
+  for (const b of blocks.slice(0, 60)) {
+    const title = decode(tag(b, ["title"]));
+    let link = decode(tag(b, ["link"]));
+    if (!link) {
+      const alt = /<link[^>]*rel=["']alternate["'][^>]*href=["']([^"']+)["']/i.exec(b) ?? /<link[^>]*href=["']([^"']+)["']/i.exec(b);
+      link = alt ? decode(alt[1]!) : decode(tag(b, ["guid", "id"]));
+    }
+    if (!link) continue; // an item without an address is skipped, never pointed at the feed itself
+    try { link = new URL(link, feedUrl || undefined).href; } catch { continue; }
+    if (!title || !isHttp(link)) continue;
+    const raw = decode(tag(b, ["pubDate", "published", "updated", "dc:date"]));
+    const t = raw ? new Date(raw) : null;
+    items.push({ title, url: link, date: t && !Number.isNaN(t.getTime()) ? localDate(t) : null, summary: decode(tag(b, ["description", "summary"])).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 280) });
+  }
+  return { title: decode(tag(head, ["title"])), items };
+}
+
+/**
+ * Reads a feed straight from the browser. Many sites refuse that (CORS); then
+ * the error says so plainly — no paid proxy, no made-up items.
+ */
+export async function readFeed(url: string, fetchImpl: typeof fetch = fetch) {
+  if (!isHttp(url)) throw new Error("رابط الخلاصة يبدأ بـ https://");
+  let text: string;
+  try {
+    const res = await fetchImpl(url, { headers: { Accept: "application/rss+xml, application/atom+xml, application/xml, text/xml" } });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    text = await res.text();
+  } catch {
+    throw new Error("تعذّر قراءة الخلاصة من المتصفح: الموقع لا يسمح بذلك أو لا يوجد اتصال. افتح الموقع واحفظ المقالات يدوياً.");
+  }
+  return parseFeed(text, url);
+}
+
 export function createLearningService(ctx: ModuleContext) {
   const resources = ctx.repository<Resource>("resources", "resource");
   const skills = ctx.repository<Skill>("skills", "skill");
   const sessions = ctx.repository<Session>("sessions", "learning-session");
   const highlights = ctx.repository<Highlight>("highlights", "highlight");
   const settings = ctx.table<LearningSettings>("settings");
+  const interests = ctx.repository<Interest>("interests", "interest");
+  const sources = ctx.repository<NewsSource>("sources", "news-source");
 
   const service = {
     resources,
@@ -197,6 +276,87 @@ export function createLearningService(ctx: ModuleContext) {
     removeSession: (id: string) => sessions.remove(id),
     removeHighlight: (id: string) => highlights.remove(id),
     removeBook: (id: string) => resources.remove(id),
+
+    /* ------------------------ news & knowledge (ADR-0021) ------------------------ */
+    interests, sources,
+    listInterests: async () => (await interests.list()).sort((a, b) => a.order - b.order || a.name.localeCompare(b.name, "ar")),
+    async saveInterest(input: { id?: string; name: string }) {
+      const name = input.name.trim();
+      if (!name) throw new Error("اكتب اسم الاهتمام");
+      if ((await interests.list((i) => i.name === name && i.id !== input.id)).length) throw new Error("هذا الاهتمام موجود");
+      return input.id ? interests.update(input.id, { name }) : interests.create({ name, order: (await interests.list()).length });
+    },
+    /** Adds the suggested interests that are missing — never duplicates. */
+    async addSuggestedInterests() {
+      const have = await interests.list();
+      let order = have.length;
+      for (const name of SUGGESTED_INTERESTS) if (!have.some((i) => i.name === name)) await interests.create({ name, order: order++ });
+    },
+    /** Removes an interest; its sources and articles stay (only the tag goes). */
+    async removeInterest(id: string) {
+      for (const s of await sources.list((x) => x.interestIds.includes(id))) await sources.update(s.id, { interestIds: s.interestIds.filter((i) => i !== id) });
+      for (const r of await resources.list((x) => !!x.interestIds?.includes(id))) await resources.update(r.id, { interestIds: r.interestIds!.filter((i) => i !== id) });
+      await interests.remove(id);
+    },
+
+    listSources: async () => (await sources.list()).sort((a, b) => a.name.localeCompare(b.name, "ar")),
+    async saveSource(input: { id?: string; name: string; url: string; feedUrl?: string; interestIds?: string[]; note?: string }) {
+      const name = input.name.trim();
+      if (!name) throw new Error("اكتب اسم المصدر");
+      const url = input.url.trim(), feedUrl = (input.feedUrl ?? "").trim();
+      if (!isHttp(url)) throw new Error("رابط الموقع يبدأ بـ https://");
+      if (feedUrl && !isHttp(feedUrl)) throw new Error("رابط الخلاصة (RSS) يبدأ بـ https://");
+      const known = new Set((await interests.list()).map((i) => i.id));
+      const data = { name, url, feedUrl, interestIds: [...new Set(input.interestIds ?? [])].filter((i) => known.has(i)), note: (input.note ?? "").trim() };
+      return input.id ? sources.update(input.id, data) : sources.create(data);
+    },
+    /** Removes a source; its saved articles stay (without a source). */
+    async removeSource(id: string) {
+      for (const r of await resources.list((x) => x.sourceId === id)) await resources.update(r.id, { sourceId: null });
+      await sources.remove(id);
+    },
+
+    listArticles: async () => (await resources.list((r) => r.kind === "article")).map(normalizeArticle),
+    /**
+     * Saves an article link (a resource of kind "article": one list with the
+     * rest of learning). The same address is never saved twice.
+     */
+    async saveArticle(input: { id?: string; title: string; url: string; sourceId?: string | null; publishedAt?: string | null; interestIds?: string[]; status?: "want" | "done"; favorite?: boolean; summary?: string }) {
+      const title = input.title.trim();
+      if (!title) throw new Error("اكتب عنوان المقال");
+      const url = input.url.trim();
+      if (!isHttp(url)) throw new Error("رابط المقال يبدأ بـ https://");
+      if (input.publishedAt && !isDayStr(input.publishedAt)) throw new Error("تاريخ النشر غير صالح");
+      if (input.sourceId) { const src = await sources.get(input.sourceId); if (!src || src.deletedAt) throw new Error("المصدر غير موجود"); }
+      const same = (await resources.list((r) => r.kind === "article" && r.url === url && r.id !== input.id))[0];
+      if (same) return { article: normalizeArticle(same), existed: true };
+      const known = new Set((await interests.list()).map((i) => i.id));
+      const status = input.status ?? "want";
+      const data = {
+        title, url, sourceId: input.sourceId ?? null, publishedAt: input.publishedAt || null, interestIds: [...new Set(input.interestIds ?? [])].filter((i) => known.has(i)),
+        status, finishedAt: status === "done" ? nowIso() : null, progress: status === "done" ? 1 : 0, ...(input.favorite !== undefined ? { favorite: input.favorite } : {}), ...(input.summary !== undefined ? { summary: input.summary.trim() } : {}),
+      };
+      if (input.id) return { article: normalizeArticle(await resources.update(input.id, data)), existed: false };
+      const row = await resources.create({ kind: "article", author: "", total: 1, startedAt: null, rating: null, favorite: false, summary: "", benefits: [], ...data });
+      return { article: normalizeArticle(row), existed: false };
+    },
+    setArticleStatus: (id: string, status: "want" | "done") => resources.update(id, { status, progress: status === "done" ? 1 : 0, finishedAt: status === "done" ? nowIso() : null }),
+    async toggleFavorite(id: string) {
+      const r = await resources.get(id);
+      if (r) await resources.update(id, { favorite: !r.favorite });
+    },
+    /** A takeaway kept on the article (the same `benefits` list as books). */
+    async addBenefit(id: string, text: string) {
+      const t = text.trim();
+      if (!t) throw new Error("اكتب الفائدة");
+      const r = await resources.get(id);
+      if (!r) throw new Error("المقال غير موجود");
+      return resources.update(id, { benefits: [...(r.benefits ?? []), t] });
+    },
+    async removeBenefit(id: string, index: number) {
+      const r = await resources.get(id);
+      if (r) await resources.update(id, { benefits: (r.benefits ?? []).filter((_, i) => i !== index) });
+    },
 
     async setStatus(r: Resource, status: Resource["status"]) {
       const patch: Partial<Resource> = { status };

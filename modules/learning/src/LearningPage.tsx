@@ -4,10 +4,11 @@ import { Badge, Button, Card, CardHeader, ChoiceChips, cn, Dialog, EmptyState, F
 import { useMemo, useState } from "react";
 import { Library } from "./Library";
 import { MasteryBar, Skills } from "./Skills";
+import { News } from "./News";
 import { booksFinishedIn, coverHue, createLearningService, minutesIn, normalizeSkill, readingPace, roadmapProgress } from "./service";
 import { KIND_LABEL, MASTERY_LABEL, MODULE_ID, RESOURCE_ENTITY, type Resource, type ResourceKind } from "./types";
 
-type View = "all" | "books" | "courses" | "skills";
+type View = "all" | "books" | "courses" | "skills" | "news";
 
 function useLearning() {
   const ctx = useModuleContext(MODULE_ID);
@@ -35,7 +36,7 @@ export function LearningPage() {
   const { service, data } = useLearning();
   // the view lives in the address (?tab=) so the sidebar and search can open it directly
   const [tabParam, setTabParam] = useQueryParam("tab");
-  const view: View = (["books", "courses", "skills"] as const).find((v) => v === tabParam) ?? "all";
+  const view: View = (["books", "courses", "skills", "news"] as const).find((v) => v === tabParam) ?? "all";
   const setView = (v: View) => setTabParam(v === "all" ? null : v);
   const navigate = useNavigateTo();
   const [adding, setAdding] = useState(false);
@@ -47,16 +48,24 @@ export function LearningPage() {
   const year = today.slice(0, 4);
   const finished = booksFinishedIn(data.resources, year).length;
   const pace = readingPace(finished, data.settings.yearlyBooks, today);
-  const kinds = (r: Resource) => view === "all" || (view === "books" ? r.kind === "book" : view === "courses" ? r.kind !== "book" : false);
+  const kinds = (r: Resource) => view === "all" || (view === "books" ? r.kind === "book" : view === "courses" ? r.kind !== "book" && r.kind !== "article" : false);
   const active = data.resources.filter((r) => r.status === "active" && kinds(r));
   const want = data.resources.filter((r) => r.status === "want" && kinds(r));
   const done = data.resources.filter((r) => r.status === "done" && kinds(r)).sort((a, b) => (b.finishedAt ?? "").localeCompare(a.finishedAt ?? ""));
   const skills = data.skills.map(normalizeSkill);
   const weekMinutes = minutesIn(data.sessions, (() => { const d = new Date(); d.setDate(d.getDate() - 6); return localDate(d); })(), today);
+  if (view === "news") {
+    return (
+      <div className="mx-auto max-w-6xl">
+        <PageHeader title="الأخبار والمعرفة العامة" subtitle="اهتماماتك ومصادرك ومقالاتك وما استفدته منها." action={<Tabs value={view} onChange={setView} items={[{ value: "all", label: "الكل" }, { value: "books", label: "الكتب" }, { value: "courses", label: "الدورات وغيرها" }, { value: "skills", label: "المهارات" }, { value: "news", label: "الأخبار والمعرفة" }]} />} />
+        <News />
+      </div>
+    );
+  }
   if (view === "skills") {
     return (
       <div className="mx-auto max-w-6xl">
-        <PageHeader title="المهارات" subtitle="ما تتعلمه، مستواك ومسارك ومواردك وتطبيقك العملي." action={<Tabs value={view} onChange={setView} items={[{ value: "all", label: "الكل" }, { value: "books", label: "الكتب" }, { value: "courses", label: "الدورات وغيرها" }, { value: "skills", label: "المهارات" }]} />} />
+        <PageHeader title="المهارات" subtitle="ما تتعلمه، مستواك ومسارك ومواردك وتطبيقك العملي." action={<Tabs value={view} onChange={setView} items={[{ value: "all", label: "الكل" }, { value: "books", label: "الكتب" }, { value: "courses", label: "الدورات وغيرها" }, { value: "skills", label: "المهارات" }, { value: "news", label: "الأخبار والمعرفة" }]} />} />
         <Skills />
       </div>
     );
@@ -64,7 +73,7 @@ export function LearningPage() {
   if (view === "books") {
     return (
       <div className="mx-auto max-w-6xl">
-        <PageHeader title="المطالعة والمكتبة" subtitle="كتبك، ما تقرؤه الآن، وما تعلمته منها." action={<Tabs value={view} onChange={setView} items={[{ value: "all", label: "الكل" }, { value: "books", label: "الكتب" }, { value: "courses", label: "الدورات وغيرها" }, { value: "skills", label: "المهارات" }]} />} />
+        <PageHeader title="المطالعة والمكتبة" subtitle="كتبك، ما تقرؤه الآن، وما تعلمته منها." action={<Tabs value={view} onChange={setView} items={[{ value: "all", label: "الكل" }, { value: "books", label: "الكتب" }, { value: "courses", label: "الدورات وغيرها" }, { value: "skills", label: "المهارات" }, { value: "news", label: "الأخبار والمعرفة" }]} />} />
         <Library />
       </div>
     );
@@ -78,7 +87,7 @@ export function LearningPage() {
         subtitle="ما تقرؤه وتتعلمه، مربوط بأهدافك وملاحظاتك."
         action={
           <div className="flex flex-wrap gap-2">
-            <Tabs value={view} onChange={setView} items={[{ value: "all", label: "الكل" }, { value: "books", label: "الكتب" }, { value: "courses", label: "الدورات وغيرها" }, { value: "skills", label: "المهارات" }]} />
+            <Tabs value={view} onChange={setView} items={[{ value: "all", label: "الكل" }, { value: "books", label: "الكتب" }, { value: "courses", label: "الدورات وغيرها" }, { value: "skills", label: "المهارات" }, { value: "news", label: "الأخبار والمعرفة" }]} />
             <Button onClick={() => setAdding(true)}><Icon name="plus" className="size-4" />إضافة</Button>
           </div>
         }

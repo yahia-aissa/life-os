@@ -3,7 +3,7 @@
 // Env: E2E_BASE (default http://localhost:5173), E2E_OUT (screenshots on failure).
 const { execFileSync } = require('child_process');
 const path = require('path');
-const ALL = ['navigation', 'goals', 'calendar', 'habits', 'routines', 'areas', 'quran', 'adhkar', 'library', 'skills', 'vocal', 'finance', 'family'];
+const ALL = ['navigation', 'goals', 'calendar', 'habits', 'routines', 'areas', 'quran', 'adhkar', 'library', 'skills', 'vocal', 'finance', 'family', 'news'];
 const names = process.argv.slice(2).length ? process.argv.slice(2) : ALL;
 let failed = 0;
 for (const n of names) {

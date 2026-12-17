@@ -7,7 +7,7 @@ import { KIND_LABEL, MASTERY_LABEL, MODULE_ID, RESOURCE_ENTITY, SKILL_ENTITY, ty
 const skillInfo = (k: Skill) => { const n = normalizeSkill(k); return { type: SKILL_ENTITY, id: k.id, title: k.name, icon: "growth", path: `/learning?tab=skills&skill=${k.id}`, subtitle: `مهارة · ${MASTERY_LABEL[n.current]}${n.target ? ` ← ${MASTERY_LABEL[n.target]}` : ""}` }; };
 
 const resourceInfo = (r: Resource) => ({
-  type: RESOURCE_ENTITY, id: r.id, title: r.title, icon: KIND_LABEL[r.kind].icon, path: r.kind === "book" ? `/learning?tab=books&book=${r.id}` : "/learning",
+  type: RESOURCE_ENTITY, id: r.id, title: r.title, icon: KIND_LABEL[r.kind].icon, path: r.kind === "book" ? `/learning?tab=books&book=${r.id}` : r.kind === "article" ? `/learning?tab=news&article=${r.id}` : "/learning?tab=courses",
   subtitle: `${KIND_LABEL[r.kind].label}${r.author ? ` · ${r.author}` : ""}`, done: r.status === "done",
 });
 
@@ -23,6 +23,8 @@ export const learningModule = defineModule({
       skills: "id",
       sessions: "id, date, resourceId, skillId",
       highlights: "id, resourceId",
+      interests: "id",
+      sources: "id",
       settings: "id",
     },
   },
@@ -39,6 +41,7 @@ export const learningModule = defineModule({
       { id: "books", label: "المطالعة والمكتبة", path: "/learning?tab=books", icon: "book", keywords: ["كتب", "قراءة", "مكتبة", "مطالعة"] },
       { id: "courses", label: "الدورات والمصادر", path: "/learning?tab=courses" },
       { id: "skills", label: "المهارات", path: "/learning?tab=skills", icon: "growth" },
+      { id: "news", label: "الأخبار والمعرفة", path: "/learning?tab=news", icon: "news", keywords: ["أخبار", "مقال", "مقالات", "RSS", "قائمة القراءة", "معرفة عامة"] },
     ],
   }],
   routes: [{ path: "/learning", component: LearningPage }],

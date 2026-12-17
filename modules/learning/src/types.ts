@@ -30,7 +30,34 @@ export interface Resource extends BaseEntity {
   skillIds?: string[];
   /** web address (courses, videos, articles, links) */
   url?: string;
+  /* news & general knowledge (ADR-0021) — articles are resources of kind "article" */
+  /** the news source it came from (learning_sources) */
+  sourceId?: string | null;
+  /** publication day, YYYY-MM-DD (when known) */
+  publishedAt?: string | null;
+  /** interests it belongs to (learning_interests) */
+  interestIds?: string[];
+  favorite?: boolean;
 }
+
+/** A field of knowledge the person follows (التكنولوجيا، الاقتصاد…). */
+export interface Interest extends BaseEntity {
+  name: string;
+  order: number;
+}
+
+/** A favourite news site; `feedUrl` (RSS/Atom) is read from the browser when the site allows it. */
+export interface NewsSource extends BaseEntity {
+  name: string;
+  url: string;
+  feedUrl: string;
+  interestIds: string[];
+  note: string;
+}
+
+/** Reading-list states of an article, on the resource's own status field. */
+export const ARTICLE_STATUS_LABEL = { want: "للقراءة لاحقاً", done: "مقروءة" } as const;
+export const SUGGESTED_INTERESTS = ["التكنولوجيا", "الذكاء الاصطناعي", "الاقتصاد", "العلوم", "الثقافة"];
 
 export interface Skill extends BaseEntity {
   name: string;
