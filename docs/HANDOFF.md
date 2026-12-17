@@ -65,9 +65,8 @@ Plain `pnpm dev` runs the local-only app (no account, no sync).
      Merging this one branch publishes both.
    - Habits, routines and the system audit were published to `main` on 2026-12-14.
    - Quran (ADR-0014) and Adhkar (ADR-0015) were published to `main` on 2026-12-14.
-   - Branch `claude/reading-library`: reading & personal library inside learning (ADR-0016, `docs/specs/reading.md`) — not published yet.
-   - Branch `claude/skills` (built on `claude/reading-library`, so it contains it): skills management inside learning (ADR-0017,
-     `docs/specs/skills.md`) — not published yet. Merging this one branch publishes both.
+   - Reading & personal library (ADR-0016, `docs/specs/reading.md`) and skills management (ADR-0017, `docs/specs/skills.md`),
+     both inside learning, were published to `main` on 2026-12-17.
    - Ask the user before merging to `main` (merging deploys).
 1. **Friends' accounts.** The user wants friends (Telegram) to install the app, each with their own account.
    - Blocker: the default SMTP won't send confirmation mails to them.
