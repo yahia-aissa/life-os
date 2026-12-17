@@ -73,6 +73,8 @@ Plain `pnpm dev` runs the local-only app (no account, no sync).
      AUD-08/11/14 partly; browser scenarios now in `e2e/` (`pnpm e2e`) — published to `main` on 2026-12-17.
    - Branch `claude/finance`: personal finance module (ADR-0019, `docs/specs/finance.md`); goals can take their value from a
      savings pot — not published yet.
+   - Branch `claude/family` (built on `claude/finance`, so it contains it): family & relationships module (ADR-0020,
+     `docs/specs/family.md`) — not published yet. Merging this one branch publishes both.
    - Ask the user before merging to `main` (merging deploys).
 1. **Friends' accounts.** The user wants friends (Telegram) to install the app, each with their own account.
    - Blocker: the default SMTP won't send confirmation mails to them.

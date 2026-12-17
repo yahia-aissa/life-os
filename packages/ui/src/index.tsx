@@ -108,6 +108,13 @@ import {
   Receipt,
   Tags,
   TriangleAlert,
+  Cake,
+  Gift,
+  MapPin,
+  Phone,
+  Mail,
+  Handshake,
+  CalendarHeart,
 } from "lucide-react";
 import {
   forwardRef,
@@ -233,6 +240,13 @@ const icons: Record<string, LucideIcon> = {
   receipt: Receipt,
   tags: Tags,
   alert: TriangleAlert,
+  cake: Cake,
+  gift: Gift,
+  "map-pin": MapPin,
+  phone: Phone,
+  mail: Mail,
+  handshake: Handshake,
+  occasion: CalendarHeart,
 };
 
 export function Icon({ name, className }: { name: string; className?: string }) {

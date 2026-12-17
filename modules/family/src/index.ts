@@ -1,0 +1,1 @@
+export { familyModule } from "./manifest";
