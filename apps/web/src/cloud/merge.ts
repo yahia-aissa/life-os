@@ -3,6 +3,20 @@
  * batch from the server changes locally.
  */
 
+import { tableName, type ModuleManifest } from "@life-os/kernel";
+
+/** Never leaves the device: holds the assistant's API key. */
+const EXCLUDED = new Set(["assistant_settings"]);
+
+/**
+ * Tables that sync: every table except the excluded ones and those a module
+ * keeps on the device (`storage.deviceOnly`, e.g. audio files — ADR-0018).
+ */
+export function syncedTableNames(names: string[], modules: readonly ModuleManifest[]): string[] {
+  const deviceOnly = new Set(modules.flatMap((m) => (m.storage?.deviceOnly ?? []).map((t) => tableName(m.id, t))));
+  return names.filter((n) => !EXCLUDED.has(n) && !deviceOnly.has(n));
+}
+
 /** A server row: one local database row, by table and id. */
 export interface CloudRow {
   tbl: string;

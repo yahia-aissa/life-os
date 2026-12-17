@@ -1,0 +1,1 @@
+export { vocalModule } from "./manifest";

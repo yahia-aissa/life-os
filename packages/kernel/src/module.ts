@@ -84,6 +84,11 @@ export interface ModuleStorage {
    * First key must be the primary key "id".
    */
   tables: Record<string, string>;
+  /**
+   * Local names of tables whose rows never leave this device (not synced to the
+   * account; still in backups) — e.g. large audio files (ADR-0018).
+   */
+  deviceOnly?: string[];
 }
 
 export interface AiTool<Input = unknown> {

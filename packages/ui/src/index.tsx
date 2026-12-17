@@ -93,6 +93,12 @@ import {
   Play,
   SkipForward,
   Undo2,
+  Wind,
+  Music,
+  Waves,
+  Drum,
+  FileText,
+  AudioLines,
 } from "lucide-react";
 import {
   forwardRef,
@@ -202,6 +208,12 @@ const icons: Record<string, LucideIcon> = {
   skip: SkipForward,
   undo: Undo2,
   "menu": Menu,
+  wind: Wind,
+  music: Music,
+  waves: Waves,
+  drum: Drum,
+  file: FileText,
+  audio: AudioLines,
 };
 
 export function Icon({ name, className }: { name: string; className?: string }) {

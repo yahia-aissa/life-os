@@ -2,7 +2,7 @@ import type { Kernel } from "@life-os/kernel";
 import type { RealtimeChannel, SupabaseClient } from "@supabase/supabase-js";
 import { useSyncExternalStore } from "react";
 import { supabase, watchAccount, type Account } from "./client";
-import { isBackdated, planApply, stamp, toCloud, type CloudRow } from "./merge";
+import { isBackdated, planApply, stamp, syncedTableNames, toCloud, type CloudRow } from "./merge";
 
 /**
  * Two-way sync between this device's database (IndexedDB, always the one the
@@ -15,8 +15,6 @@ import { isBackdated, planApply, stamp, toCloud, type CloudRow } from "./merge";
  * Links are the only rows ever hard-deleted, so deletions are sent as tombstones.
  */
 
-/** Never leaves the device: holds the assistant's API key. */
-const EXCLUDED = new Set(["assistant_settings"]);
 const SETTINGS_TABLE = "_settings";
 const BATCH = 300;
 
@@ -87,7 +85,8 @@ export function syncNow() {
 
 export function startSync(kernel: Kernel) {
   type AnyTable = Kernel["db"]["tables"][number];
-  const tables = new Map<string, AnyTable>(kernel.db.tables.filter((t) => !EXCLUDED.has(t.name)).map((t) => [t.name, t]));
+  const synced = new Set(syncedTableNames(kernel.db.tables.map((t) => t.name), kernel.modules));
+  const tables = new Map<string, AnyTable>(kernel.db.tables.filter((t) => synced.has(t.name)).map((t) => [t.name, t]));
   const tombstones = new Map<string, CloudRowInput>(); // links removed here, not yet pushed
   let pushTimer: ReturnType<typeof setTimeout> | undefined;
 

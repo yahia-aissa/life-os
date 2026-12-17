@@ -2,7 +2,7 @@ import { defineModule, localDate, matchesSearch, metricsProvider } from "@life-o
 import { z } from "zod";
 import { LearningPage } from "./LearningPage";
 import { booksFinishedIn, createLearningService, minutesIn, normalizeSkill, roadmapProgress } from "./service";
-import { KIND_LABEL, MASTERY_LABEL, MODULE_ID, RESOURCE_ENTITY, SKILL_ENTITY, type Resource, type Skill } from "./types";
+import { KIND_LABEL, MASTERY_LABEL, MODULE_ID, RESOURCE_ENTITY, SKILL_ENTITY, type Mastery, type Resource, type Skill } from "./types";
 
 const skillInfo = (k: Skill) => { const n = normalizeSkill(k); return { type: SKILL_ENTITY, id: k.id, title: k.name, icon: "growth", path: `/learning?tab=skills&skill=${k.id}`, subtitle: `مهارة · ${MASTERY_LABEL[n.current]}${n.target ? ` ← ${MASTERY_LABEL[n.target]}` : ""}` }; };
 
@@ -134,6 +134,17 @@ export const learningModule = defineModule({
         mutates: true,
         input: z.object({ kind: z.enum(["book", "course", "article", "video", "podcast", "link"]).default("book"), title: z.string().min(1), author: z.string().optional(), total: z.number().min(1).default(200) }),
         execute: async (input) => service.addResource({ ...(input as { kind: "book"; title: string; author?: string; total: number }), status: "want" }),
+      },
+      {
+        name: "learning_create_skill",
+        description: "إضافة مهارة إلى «المهارات» بمستواها الحالي والمستهدف (beginner | intermediate | advanced | expert) وتصنيفها",
+        mutates: true,
+        input: z.object({ name: z.string().min(1).max(120), category: z.string().max(60).optional(), current: z.enum(["beginner", "intermediate", "advanced", "expert"]).default("beginner"), target: z.enum(["beginner", "intermediate", "advanced", "expert"]).optional() }),
+        execute: async (input) => {
+          const i = input as { name: string; category?: string; current: Mastery; target?: Mastery };
+          const k = await service.saveSkillFull({ ...i, target: i.target ?? null });
+          return { id: k.id, name: k.name, path: `/learning?tab=skills&skill=${k.id}` };
+        },
       },
     ];
   },

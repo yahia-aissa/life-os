@@ -40,7 +40,7 @@ Plain `pnpm dev` runs the local-only app (no account, no sync).
 - Maintenance announced by Supabase: 15 Dec 15:15–16:15.
 
 ## Data and sync (apps/web/src/cloud/sync.ts)
-- Every module table except `assistant_settings` syncs to `public.records` (`tbl`, `id`, `data`, `updated_at`, `deleted`), last-writer-wins on `updatedAt`. Pulls by `server_updated_at` cursor, plus realtime.
+- Every module table except `assistant_settings` and tables a module declares `storage.deviceOnly` (e.g. `vocal_media`, audio bytes) syncs to `public.records` (`tbl`, `id`, `data`, `updated_at`, `deleted`), last-writer-wins on `updatedAt`. Pulls by `server_updated_at` cursor, plus realtime.
 - Hard deletes become tombstones. Settings shared across devices use `_settings` rows.
 - Rows written with old stamps (a restored backup) trigger one full upload and re-read (`lifeos.sync.full` in localStorage).
 
@@ -67,6 +67,8 @@ Plain `pnpm dev` runs the local-only app (no account, no sync).
    - Quran (ADR-0014) and Adhkar (ADR-0015) were published to `main` on 2026-12-14.
    - Reading & personal library (ADR-0016, `docs/specs/reading.md`) and skills management (ADR-0017, `docs/specs/skills.md`),
      both inside learning, were published to `main` on 2026-12-17.
+   - Branch `claude/vocal`: vocal & artistic development module (ADR-0018, `docs/specs/vocal.md`), plus `storage.deviceOnly`
+     (audio files stay on the device, not synced, kept in backups) and the `learning_create_skill` tool — not published yet.
    - Ask the user before merging to `main` (merging deploys).
 1. **Friends' accounts.** The user wants friends (Telegram) to install the app, each with their own account.
    - Blocker: the default SMTP won't send confirmation mails to them.

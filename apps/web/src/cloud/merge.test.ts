@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { isBackdated, planApply, stamp, toCloud, type CloudRow } from "./merge";
+import { defineModule } from "@life-os/kernel";
+import { isBackdated, planApply, stamp, syncedTableNames, toCloud, type CloudRow } from "./merge";
 
 const row = (id: string, updatedAt: string, extra: Record<string, unknown> = {}) => ({ id, title: id, updatedAt, deletedAt: null, ...extra });
 const cloud = (data: Record<string, unknown>, deleted = false): CloudRow => ({
@@ -39,5 +40,12 @@ describe("cloud merge", () => {
     expect(isBackdated({ createdAt: "2026-10-01T00:00:00Z" }, now)).toBe(true); // a link
     expect(isBackdated({ title: "no stamp" }, now)).toBe(false);
     expect(isBackdated({ updatedAt: "not a date" }, now)).toBe(false);
+  });
+});
+
+describe("which tables sync", () => {
+  it("skips the assistant key and tables a module keeps on the device", () => {
+    const m = defineModule({ id: "vocal", name: "v", version: "1", storage: { tables: { pieces: "id", media: "id" }, deviceOnly: ["media"] } });
+    expect(syncedTableNames(["planning_tasks", "assistant_settings", "vocal_pieces", "vocal_media"], [m])).toEqual(["planning_tasks", "vocal_pieces"]);
   });
 });

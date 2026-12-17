@@ -119,6 +119,7 @@ function SkillDetail({ data, id, onBack }: { data: SkillsData; id: string; onBac
   const links = useLiveQuery(async () => {
     const [out, back] = await Promise.all([kernel.links.from(me), kernel.links.to(me)]);
     const rows = [...out.map((l) => ({ id: l.id, rel: l.relation, ref: { type: l.targetType, id: l.targetId } })), ...back.map((l) => ({ id: l.id, rel: l.relation, ref: { type: l.sourceType, id: l.sourceId } }))];
+    // practice = anything linked with "practice" (tasks, projects, habits, a vocal exercise…)
     return (await Promise.all(rows.map(async (r) => ({ ...r, info: await kernel.entities.resolve(r.ref) })))).filter((r) => r.info);
   }, [kernel, id]);
   const s = data.skills.find((x) => x.id === id);
@@ -127,7 +128,7 @@ function SkillDetail({ data, id, onBack }: { data: SkillsData; id: string; onBac
   const sessions = data.sessions.filter((x) => x.skillId === s.id).sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt));
   const total = sessions.reduce((t, x) => t + x.minutes, 0);
   const resources = data.resources.filter((x) => x.skillIds?.includes(s.id));
-  const practice = links?.filter((l) => ["project", "task", "habit"].includes(l.ref.type)) ?? [];
+  const practice = links?.filter((l) => l.rel === "practice") ?? [];
   const goals = links?.filter((l) => l.ref.type === "goal") ?? [];
   const notes = links?.filter((l) => l.ref.type === "note") ?? [];
   const act = async (fn: () => Promise<unknown>, done?: string) => { setMsg(""); try { await fn(); if (done) setMsg(done); } catch (e) { setMsg(e instanceof Error ? e.message : String(e)); } };
