@@ -1,7 +1,7 @@
 import { defineModule, localDate, matchesSearch, metricsProvider, type AgendaItem, type EntityInfo } from "@life-os/kernel";
 import { z } from "zod";
 import { ancestors, signals } from "./engine";
-import { FocusGoalsWidget } from "./FocusGoalsWidget";
+import { ActiveProjectsWidget, FocusGoalsWidget } from "./FocusGoalsWidget";
 import { GoalsPage } from "./GoalsPage";
 import { ProjectsPage } from "./ProjectsPage";
 import { currentPeriod, periodId, resolvePeriod } from "./periods";
@@ -63,7 +63,10 @@ export const goalsModule = defineModule({
       },
     ];
   },
-  widgets: [{ id: "focus-goals", title: "أهداف في التركيز", slots: ["today"], size: "md", order: 30, component: FocusGoalsWidget }],
+  widgets: [
+    { id: "focus-goals", title: "أهداف في التركيز", slots: ["overview"], size: "md", order: 10, component: FocusGoalsWidget },
+    { id: "active-projects", title: "المشاريع النشطة", slots: ["overview"], size: "md", order: 12, component: ActiveProjectsWidget },
+  ],
 
   reviewQuestions: [
     { id: "goals-still", prompt: "هل ما زالت أهدافك الحالية مهمة لك؟ ماذا تغيّر؟", periods: ["weekly", "monthly"] },

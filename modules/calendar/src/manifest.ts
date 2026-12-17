@@ -35,7 +35,7 @@ export const calendarModule = defineModule({
     children: CALENDAR_TABS.map((t) => ({ id: t.value, label: t.label, icon: t.icon, path: t.value === "calendar" ? "/calendar" : `/calendar?tab=${t.value}` })),
   }],
   routes: [{ path: "/calendar", component: CalendarPage }],
-  widgets: [{ id: "today-schedule", title: "برنامج اليوم", slots: ["today"], size: "md", order: 15, component: TodayScheduleWidget }],
+  widgets: [{ id: "today-schedule", title: "برنامج اليوم", slots: ["today"], size: "md", order: 15, anyDay: true, component: TodayScheduleWidget }],
 
   reviewQuestions: [
     { id: "time-hard", prompt: "ما الذي صعّب تنفيذ برنامجك هذا الأسبوع؟ (تعارضات، تقديرات، طوارئ…)", periods: ["weekly"] },

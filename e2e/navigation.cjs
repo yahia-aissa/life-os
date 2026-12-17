@@ -30,8 +30,9 @@ const BASE = process.env.E2E_BASE || 'http://localhost:5173';
       await page.waitForTimeout(250);
       if (path() !== href) throw new Error(`${label}: went to ${path()} not ${href}`);
       await page.locator('main h1').first().waitFor();
-      const cur = await side().locator('a[aria-current="page"]').first().getAttribute('href');
-      if (cur !== href) throw new Error(`${label}: active is ${cur}`);
+      // a page and its active section are both marked; the clicked link must be one of them
+      const cur = await side().locator('a[aria-current="page"]').evaluateAll((els) => els.map((e) => e.getAttribute('href')));
+      if (!cur.includes(href)) throw new Error(`${label}: active is ${cur.join(', ')}`);
     }
     console.log('     pages:', hrefs.map((h) => h[1]).join(' | '));
   });

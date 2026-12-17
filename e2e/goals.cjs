@@ -222,8 +222,9 @@ const S = OUT + '/g-';
     await page.getByRole('radio', { name: 'قائمة', checked: true }).waitFor();
     await page.getByRole('button', { name: /إطلاق المتجر الإلكتروني/ }).waitFor();
   });
-  await step('today widget', async () => {
-    await page.goto((process.env.E2E_BASE || 'http://localhost:5173') + '/');
+  await step('focus goals on the home overview', async () => {
+    // since ADR-0022 the focus goals card lives on the Overview tab of the home page
+    await page.goto((process.env.E2E_BASE || 'http://localhost:5173') + '/?tab=overview');
     await page.waitForTimeout(1500);
     await page.getByText('أهداف في التركيز').waitFor();
     await page.getByRole('link', { name: /قراءة 24 كتاباً/ }).waitFor();

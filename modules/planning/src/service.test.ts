@@ -79,3 +79,28 @@ describe("morning summary", () => {
     expect(morningSummary([t("ج", "2026-12-12")], "2026-12-10")).toBeNull();
   });
 });
+
+import { dayPriorities, tasksForDay } from "./service";
+
+describe("a day's tasks for the home page (ADR-0022)", () => {
+  const t = (id: string, over: Record<string, unknown>) => ({ id, title: id, status: "todo", priority: 3, dueDate: null, completedAt: null, tags: [], createdAt: "2026-12-01T09:00:00.000Z", updatedAt: "", deletedAt: null, ...over }) as never;
+  const list = [
+    t("late", { dueDate: "2026-12-15", priority: 1 }),
+    t("today", { dueDate: "2026-12-17", priority: 2 }),
+    t("low", { dueDate: "2026-12-17", priority: 4 }),
+    t("tomorrow", { dueDate: "2026-12-18", priority: 1 }),
+    t("done", { status: "done", dueDate: "2026-12-17", completedAt: new Date(2026, 11, 17, 10).toISOString() }),
+    t("gone", { dueDate: "2026-12-17", deletedAt: "x" }),
+  ];
+  it("today includes overdue tasks; another day only what is due on it; done = finished that day", () => {
+    const d = tasksForDay(list, "2026-12-17", "2026-12-17");
+    expect(d.open.map((x: { id: string }) => x.id)).toEqual(["late", "today", "low"]);
+    expect(d.done.map((x: { id: string }) => x.id)).toEqual(["done"]);
+    expect(tasksForDay(list, "2026-12-18", "2026-12-17").open.map((x: { id: string }) => x.id)).toEqual(["tomorrow"]);
+    expect(tasksForDay(list, "2026-12-16", "2026-12-17").open).toEqual([]);
+  });
+  it("priorities: open priority 1–2 tasks of the day, at most three", () => {
+    expect(dayPriorities(list, "2026-12-17", "2026-12-17").map((x: { id: string }) => x.id)).toEqual(["late", "today"]);
+    expect(dayPriorities(list, "2026-12-18", "2026-12-17").map((x: { id: string }) => x.id)).toEqual(["tomorrow"]);
+  });
+});

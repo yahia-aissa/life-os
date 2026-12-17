@@ -1,4 +1,4 @@
-import { addDays, formatTime, localDate } from "@life-os/kernel";
+import { addDays, formatTime, localDate, type WidgetProps } from "@life-os/kernel";
 import { AppLink, useLiveQuery } from "@life-os/kernel/react";
 import { Button, Card, CardHeader, cn, Icon } from "@life-os/ui";
 import { useState } from "react";
@@ -16,13 +16,15 @@ import { useTone } from "./ui";
  * calendar): what's on now and next, free time, prayers, tasks due, the timer,
  * and blocks that passed without a status (do again later, move, or leave).
  */
-export function TodayScheduleWidget() {
-  const today = localDate();
+export function TodayScheduleWidget({ date }: Partial<WidgetProps>) {
+  const realToday = localDate();
+  // the home page's chosen day (ADR-0022); "now" is the real time only on today itself
+  const today = date ?? realToday;
   const { service, data, settings } = useCalendarData(today, today);
   const entries = useLiveQuery(() => service.listEntries(addDays(today, -1), today), [service, today]);
   const tick = useTick((entries ?? []).some((e) => isRunning(e)));
   const now = useNow();
-  const nowMin = now.getHours() * 60 + now.getMinutes();
+  const nowMin = today === realToday ? now.getHours() * 60 + now.getMinutes() : today < realToday ? DAY : -1;
   const tone = useTone();
   const [open, setOpen] = useState<Occurrence | null>(null);
   if (!data) return null;
@@ -41,7 +43,7 @@ export function TodayScheduleWidget() {
 
   return (
     <Card>
-      <CardHeader title="برنامج اليوم" icon="calendar" action={<AppLink to="/calendar?tab=planner" className="text-xs text-accent">البرنامج</AppLink>} />
+      <CardHeader title={today === realToday ? "برنامج اليوم" : "برنامج هذا اليوم"} icon="calendar" action={<AppLink to="/calendar?tab=planner" className="text-xs text-accent">البرنامج</AppLink>} />
 
       {(current.length > 0 || next) && (
         <div className="mb-3 grid gap-2 sm:grid-cols-2">
@@ -60,7 +62,7 @@ export function TodayScheduleWidget() {
         </div>
       )}
 
-      {entries && <div className="mb-3"><TimerCard entries={entries} now={tick} compact /></div>}
+      {entries && today === realToday && <div className="mb-3"><TimerCard entries={entries} now={tick} compact /></div>}
 
       {unmarked.length > 0 && (
         <div className="mb-3 rounded-2xl bg-surface-2 p-3">

@@ -62,6 +62,7 @@ export interface Kernel {
    */
   runTool<T = unknown>(name: string, input: unknown): Promise<T>;
   context(moduleId: string): ModuleContext;
+  /** Every module's dated items in a range; each carries the `moduleId` it comes from. */
   agenda(from: string, to: string): Promise<AgendaItem[]>;
   /** Reminder groups of all modules; `key` is "<moduleId>:<group id>" (unique). */
   reminderGroups(): (ReminderGroup & { key: string; moduleId: string })[];
@@ -221,7 +222,7 @@ export async function createKernel(options: KernelOptions): Promise<Kernel> {
   };
   const providers = [pageProvider, ...modules.flatMap((m) => (m.entities?.(contexts.get(m.id)!) ?? []).map((p) => ({ ...p, moduleId: m.id })))];
   const metricProviders = modules.flatMap((m) => (m.metrics ? [{ moduleId: m.id, p: m.metrics(contexts.get(m.id)!) }] : []));
-  const agendas = modules.flatMap((m) => (m.agenda ? [m.agenda(contexts.get(m.id)!)] : []));
+  const agendas = modules.flatMap((m) => (m.agenda ? [{ moduleId: m.id, p: m.agenda(contexts.get(m.id)!) }] : []));
   const reminderProviders = modules.flatMap((m) => (m.reminders ? [{ moduleId: m.id, p: m.reminders(contexts.get(m.id)!) }] : []));
   const providerByType = new Map(providers.map((p) => [p.type, p]));
   const areaProviders = modules.flatMap((m) => (m.areaItems ? [{ moduleId: m.id, p: m.areaItems(contexts.get(m.id)!) }] : []));
@@ -290,7 +291,7 @@ export async function createKernel(options: KernelOptions): Promise<Kernel> {
       }));
     },
     async agenda(from, to) {
-      const all = await Promise.all(agendas.map((a) => a.items(from, to).catch((error) => {
+      const all = await Promise.all(agendas.map(({ moduleId, p }) => p.items(from, to).then((list) => list.map((i) => ({ ...i, moduleId }))).catch((error) => {
         console.error("[agenda] provider failed", error);
         return [] as AgendaItem[];
       })));

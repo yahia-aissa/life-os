@@ -33,6 +33,25 @@ export function dueReview(reviews: Review[], today: string): { period: Period; s
   return null;
 }
 
+/**
+ * The next weekly and monthly reviews (ADR-0022, Overview): when each opens,
+ * by the same rule as `dueReview` (weekly from Thursday, monthly two days
+ * before the month ends); `dueNow` when it is open and not done yet.
+ */
+export function upcomingReviews(reviews: Review[], today: string): { period: Period; start: string; end: string; opensOn: string; dueNow: boolean }[] {
+  const done = (period: Period, start: string) => reviews.some((r) => r.period === period && r.start === start && r.status === "done");
+  const due = dueReview(reviews, today);
+  const out: { period: Period; start: string; end: string; opensOn: string; dueNow: boolean }[] = [];
+  for (const period of ["weekly", "monthly"] as Period[]) {
+    if (due?.period === period) { out.push({ ...due, opensOn: today, dueNow: true }); continue; }
+    let r = periodRange(period, today);
+    const opens = (x: { start: string; end: string }) => (period === "weekly" ? addDays(x.start, 5) : addDays(x.end, -2));
+    if (done(period, r.start) || opens(r) < today) r = periodRange(period, addDays(r.end, 1));
+    out.push({ period, ...r, opensOn: opens(r), dueNow: false });
+  }
+  return out.sort((a, b) => Number(b.dueNow) - Number(a.dueNow) || a.opensOn.localeCompare(b.opensOn));
+}
+
 export function delta(current: Metric, previous: Metric | undefined): number | null {
   if (current.value === null || !previous || previous.value === null) return null;
   return current.value - previous.value;

@@ -76,6 +76,23 @@ export function selectTasks(tasks: Task[], view: TaskView, today = localDate()):
   }
 }
 
+/**
+ * A day's open tasks for the home page (ADR-0022): for today, everything due
+ * by today (overdue included, as the Today view always showed); for another
+ * day, what is due that day. Done = finished that day.
+ */
+export function tasksForDay(tasks: Task[], date: string, today = localDate()) {
+  const live = tasks.filter((t) => t.deletedAt === null);
+  const open = date === today ? selectTasks(live, "today", today) : live.filter((t) => t.status === "todo" && t.dueDate === date).sort(byPriorityThenDate);
+  const done = live.filter((t) => t.status === "done" && t.completedAt !== null && localDate(new Date(t.completedAt)) === date);
+  return { open, done };
+}
+
+/** The day's priorities: its most important open tasks (priority 1 and 2), at most `n`. */
+export function dayPriorities(tasks: Task[], date: string, today = localDate(), n = 3): Task[] {
+  return tasksForDay(tasks, date, today).open.filter((t) => t.priority <= 2).slice(0, n);
+}
+
 export function isOverdue(task: Task, today = localDate()): boolean {
   return task.status === "todo" && task.dueDate !== null && task.dueDate < today;
 }

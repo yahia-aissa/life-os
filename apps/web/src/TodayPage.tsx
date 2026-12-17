@@ -1,7 +1,8 @@
-import { formatArabicDate, localDate, minutesAr } from "@life-os/kernel";
-import { AppLink, useKernel, useLiveQuery } from "@life-os/kernel/react";
-import { cn, Icon, Progress, Stat, type Tone } from "@life-os/ui";
+import { addDays, formatArabicDate, localDate, minutesAr, startOfWeek, type WidgetProps } from "@life-os/kernel";
+import { AppLink, useKernel, useLiveQuery, useQueryParam } from "@life-os/kernel/react";
+import { Button, cn, Dialog, Icon, Input, Select, SwitchField, Tabs } from "@life-os/ui";
 import { useEffect, useState } from "react";
+import { arrange, EMPTY_TAB, move, setVisible, useHomeLayout, type HomeTab } from "./homeLayout";
 import { CLOUD } from "./cloud/config";
 import { useAccount } from "./cloud/client";
 
@@ -10,51 +11,6 @@ function greeting(hour: number) {
   if (hour < 12) return "صباح الخير";
   if (hour < 18) return "مساء الخير";
   return "مساء النور";
-}
-
-interface Pulse {
-  tasksDone: number;
-  tasksTotal: number;
-  habits: number | null;
-  goals: number | null;
-  mood: number | null;
-}
-
-/** Today's numbers, read through the kernel (no module imports). */
-function usePulse(): Pulse | undefined {
-  const kernel = useKernel();
-  const today = localDate();
-  return useLiveQuery(async () => {
-    // same count as the tasks widget: open tasks due today or earlier, plus those finished today
-    const [agenda, report] = await Promise.all([kernel.agenda("0000-01-01", today), kernel.metrics(today, today)]);
-    const open = agenda.filter((a) => a.ref?.type === "task" && !a.done).length;
-    const metric = (id: string) => report.metrics.find((m) => m.id === id)?.value ?? null;
-    const done = metric("tasks-done") ?? 0;
-    return {
-      tasksDone: done,
-      tasksTotal: open + done,
-      habits: metric("habits-rate"),
-      goals: metric("goals-progress"),
-      mood: metric("journal-mood"),
-    };
-  }, [kernel, today]);
-}
-
-function Tile({ to, tone, icon, label, value, note, progress, loading }: { to: string; tone: Tone; icon: string; label: string; value: React.ReactNode; note: string; progress?: number | null; loading: boolean }) {
-  return (
-    <AppLink to={to} className="block rounded-3xl transition-transform focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent active:scale-[0.99]">
-      <Stat
-        tone={tone}
-        icon={icon}
-        label={label}
-        value={loading ? <span aria-label="يحمّل" className="inline-block h-7 w-16 animate-pulse rounded-lg bg-white/25" /> : value}
-        delta={loading ? "\u00a0" : note}
-        className="h-full"
-      >
-        {progress != null && <Progress value={progress} tone="tile" />}
-      </Stat>
-    </AppLink>
-  );
 }
 
 /** "بعد ساعة و20 دقيقة" */
@@ -103,64 +59,99 @@ function SignInHint() {
   );
 }
 
+const isDay = (d: string | null): d is string => !!d && /^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(new Date(`${d}T12:00:00`).getTime());
+type PeriodKey = "week" | "month" | "30" | "year";
+const PERIODS: { value: PeriodKey; label: string }[] = [{ value: "week", label: "هذا الأسبوع" }, { value: "month", label: "هذا الشهر" }, { value: "30", label: "آخر 30 يوماً" }, { value: "year", label: "هذه السنة" }];
+function periodOf(key: PeriodKey, today: string): WidgetProps["period"] {
+  const label = PERIODS.find((p) => p.value === key)!.label;
+  const from = key === "week" ? startOfWeek(today) : key === "month" ? `${today.slice(0, 7)}-01` : key === "year" ? `${today.slice(0, 4)}-01-01` : addDays(today, -29);
+  return { from, to: today, label };
+}
+
+/**
+ * The personal command center (ADR-0022): a Today tab (the chosen day) and an
+ * Overview tab. Every card is a module's widget (or one of the app's own,
+ * which read the modules through the kernel); the person shows, hides and
+ * orders them. The page itself owns no data and computes nothing.
+ */
 export function TodayPage() {
   const kernel = useKernel();
-  const widgets = kernel.widgets("today");
+  const [tabParam, setTab] = useQueryParam("tab");
+  const [dateParam, setDate] = useQueryParam("date");
+  const [periodParam, setPeriod] = useQueryParam("period");
+  const [layout, saveLayout] = useHomeLayout();
+  const [customizing, setCustomizing] = useState(false);
+  const tab: HomeTab = tabParam === "overview" ? "overview" : "today";
+  const today = localDate();
+  const date = isDay(dateParam) ? dateParam : today;
+  const isToday = date === today;
+  const periodKey = (PERIODS.some((p) => p.value === periodParam) ? periodParam : "week") as PeriodKey;
+  const period = periodOf(periodKey, today);
   const now = new Date();
-  const p = usePulse();
+  const shownDate = new Date(`${date}T12:00:00`);
+  const arranged = arrange(kernel.widgets(tab), layout[tab] ?? EMPTY_TAB);
+  const visible = arranged.filter((x) => x.visible);
+  const onDay = tab === "today" && !isToday ? visible.filter((x) => x.widget.anyDay) : visible;
+  const todayOnly = visible.length - onDay.length;
+  const props: WidgetProps = { date, isToday, period };
+  const go = (d: string) => setDate(d === today ? null : d);
 
   return (
     <div className="mx-auto max-w-6xl">
-      <header className="mb-7">
-        <p className="text-sm text-muted">{formatArabicDate(now)}</p>
-        <p className="text-xs text-faint">{formatArabicDate(now, { hijri: true })}</p>
-        <h1 className="mt-2 font-display text-[34px] font-semibold leading-tight md:text-[42px]">{greeting(now.getHours())}</h1>
-        <p className="mt-1 text-sm text-muted">هذا ما ينتظرك اليوم.</p>
-        <NextPrayer />
+      <header className="mb-5">
+        <p className="text-sm text-muted">{formatArabicDate(shownDate)}</p>
+        <p className="text-xs text-faint">{formatArabicDate(shownDate, { hijri: true })}</p>
+        <h1 className="mt-2 font-display text-[34px] font-semibold leading-tight md:text-[42px]">{tab === "overview" ? "النظرة الشاملة" : isToday ? greeting(now.getHours()) : date < today ? "يوم مضى" : "يوم قادم"}</h1>
+        <p className="mt-1 text-sm text-muted">{tab === "overview" ? "أهدافك ومشاريعك ومجالاتك وتقدمك." : isToday ? "هذا ما ينتظرك اليوم." : "برنامج ومهام وعادات هذا اليوم."}</p>
+        {tab === "today" && isToday && <NextPrayer />}
       </header>
 
       {CLOUD && <SignInHint />}
 
-      <section aria-label="ملخص اليوم" className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Tile
-          loading={!p}
-          to="/tasks" tone="amber" icon="tasks" label="مهام اليوم"
-          value={p && p.tasksTotal > 0 ? <bdi dir="ltr">{p.tasksDone}/{p.tasksTotal}</bdi> : "—"}
-          note={!p || p.tasksTotal === 0 ? "لا مهام مجدولة لليوم" : p.tasksDone === p.tasksTotal ? "أنجزتها كلها" : `بقي ${p.tasksTotal - p.tasksDone}`}
-          progress={p && p.tasksTotal > 0 ? (p.tasksDone / p.tasksTotal) * 100 : null}
-        />
-        <Tile
-          loading={!p}
-          to="/habits" tone="violet" icon="habits" label="العادات"
-          value={p?.habits != null ? <bdi dir="ltr">{p.habits}%</bdi> : "—"}
-          note={p?.habits != null ? "التزامك بعادات اليوم" : "لا عادات مستحقة اليوم"}
-          progress={p?.habits}
-        />
-        <Tile
-          loading={!p}
-          to="/goals" tone="sky" icon="goals" label="الأهداف"
-          value={p?.goals != null ? <bdi dir="ltr">{p.goals}%</bdi> : "—"}
-          note={p?.goals != null ? "متوسط تقدم أهدافك النشطة" : "حدّد هدفك الأول"}
-          progress={p?.goals}
-        />
-        <Tile
-          loading={!p}
-          to="/journal" tone="rose" icon="heart" label="المزاج"
-          value={p?.mood != null ? <bdi dir="ltr">{p.mood.toFixed(1).replace(/\.0$/, "")}<span className="text-lg opacity-75"> / 5</span></bdi> : "—"}
-          note={p?.mood != null ? "كما سجّلته في يومياتك" : "سجّل مزاجك في اليوميات"}
-        />
-      </section>
+      <div className="mb-5 flex flex-wrap items-center gap-2">
+        <Tabs value={tab} onChange={(v) => setTab(v === "today" ? null : v)} items={[{ value: "today" as HomeTab, label: "اليوم" }, { value: "overview" as HomeTab, label: "النظرة الشاملة" }]} />
+        <div className="flex flex-1 flex-wrap items-center justify-end gap-2">
+          {tab === "today" ? (
+            <div className="flex items-center gap-1" role="group" aria-label="التنقل بين الأيام">
+              <Button size="icon" variant="ghost" className="size-9" aria-label="اليوم السابق" onClick={() => go(addDays(date, -1))}><Icon name="chevron-start" className="size-4" /></Button>
+              <Input type="date" aria-label="اختر يوماً" value={date} onChange={(e) => isDay(e.target.value) && go(e.target.value)} className="h-9 w-40" />
+              <Button size="icon" variant="ghost" className="size-9" aria-label="اليوم التالي" onClick={() => go(addDays(date, 1))}><Icon name="chevron-end" className="size-4" /></Button>
+              {!isToday && <Button size="sm" variant="subtle" onClick={() => go(today)}>اليوم</Button>}
+            </div>
+          ) : (
+            <Select aria-label="الفترة" value={periodKey} onChange={(e) => setPeriod(e.target.value === "week" ? null : e.target.value)} className="h-9 w-36">{PERIODS.map((p) => <option key={p.value} value={p.value}>{p.label}</option>)}</Select>
+          )}
+          <Button size="sm" variant="ghost" onClick={() => setCustomizing(true)}><Icon name="settings" className="size-4" />تخصيص</Button>
+        </div>
+      </div>
+
+      {todayOnly > 0 && <p className="mb-3 text-xs text-muted">تُعرض البطاقات التي تتبع اليوم المختار؛ {todayOnly} بطاقات أخرى (القرآن، الأذكار، الروتين…) تخص اليوم الحالي فقط.</p>}
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-        {widgets.map(({ id, moduleId, size, component: Widget }) => {
-          const W = Widget as () => React.ReactNode;
+        {onDay.map(({ widget: { id, moduleId, size, component: Widget }, key }) => {
+          const W = Widget as (p: WidgetProps) => React.ReactNode;
           return (
-            <div key={`${moduleId}-${id}`} className={cn(size === "lg" && "lg:col-span-2", size === "full" && "lg:col-span-3")}>
-              <W />
+            <div key={key} data-widget={key} className={cn(size === "lg" && "lg:col-span-2", size === "full" && "lg:col-span-3")}>
+              <W {...props} key={`${moduleId}-${id}`} />
             </div>
           );
         })}
       </div>
+      {!onDay.length && <p className="text-center text-sm text-muted">كل البطاقات مخفية. اضغط «تخصيص» لإظهارها.</p>}
+
+      {customizing && (
+        <Dialog open onClose={() => setCustomizing(false)} title={`تخصيص ${tab === "overview" ? "النظرة الشاملة" : "اليوم"}`} footer={<><Button variant="ghost" onClick={() => saveLayout({ ...layout, [tab]: EMPTY_TAB })}>الترتيب الافتراضي</Button><Button onClick={() => setCustomizing(false)}>تم</Button></>}>
+          <p className="mb-3 text-xs text-muted">أظهر ما تحتاجه وأخفِ الباقي، ورتّب البطاقات. يُحفظ اختيارك ويتبعك على أجهزتك عند تسجيل الدخول.</p>
+          <ul className="space-y-1.5">{arranged.map(({ widget, key, visible: on }, i) => (
+            <li key={key} className="flex items-center gap-2 rounded-xl border border-line px-3 py-2">
+              <SwitchField checked={on} onChange={(v) => saveLayout({ ...layout, [tab]: setVisible(layout[tab], key, v) })} label={widget.title} className="flex-1" />
+              {tab === "today" && !widget.anyDay && <span className="text-[11px] text-faint">اليوم فقط</span>}
+              <Button size="icon" variant="ghost" className="size-8" aria-label={`تحريك ${widget.title} للأعلى`} disabled={i === 0} onClick={() => saveLayout({ ...layout, [tab]: move(layout[tab], arranged.map((x) => x.key), key, -1) })}><Icon name="chevron-up" className="size-4" /></Button>
+              <Button size="icon" variant="ghost" className="size-8" aria-label={`تحريك ${widget.title} للأسفل`} disabled={i === arranged.length - 1} onClick={() => saveLayout({ ...layout, [tab]: move(layout[tab], arranged.map((x) => x.key), key, 1) })}><Icon name="chevron-down" className="size-4" /></Button>
+            </li>
+          ))}</ul>
+        </Dialog>
+      )}
     </div>
   );
 }

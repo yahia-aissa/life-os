@@ -88,7 +88,7 @@ export const habitsModule = defineModule({
   routes: [{ path: "/habits", component: HabitsPage }],
   widgets: [
     { id: "today-routines", title: "روتين اليوم", slots: ["today"], size: "md", order: 18, component: TodayRoutinesWidget },
-    { id: "today-habits", title: "عادات اليوم", slots: ["today"], size: "md", order: 20, component: TodayHabitsWidget },
+    { id: "today-habits", title: "عادات اليوم", slots: ["today"], size: "md", order: 20, anyDay: true, component: TodayHabitsWidget },
   ],
 
   /* time from the calendar's timer (one timer in the app) counts for a linked habit — once per entry */

@@ -83,7 +83,7 @@ docs/             ARCHITECTURE.md, NAVIGATION.md, adr/, specs/
    and `children` for its tabs; read tabs from `?tab=`. See docs/NAVIGATION.md.
 5. Plug into the extension points that apply: `entities` (search/linking/pinning, with `plural`), `commands`
    (Ctrl+K quick actions), `agenda` (calendar), `metrics` (reviews/analytics), `aiTools` (assistant + other
-   modules), `widgets` (Today), `reviewQuestions`, `areaItems`. Link to life areas by id or link, never by name.
+   modules), `widgets` (home page: slot `today` or `overview`; read `WidgetProps.date`/`period`, set `anyDay` if the widget follows the chosen day — ADR-0022), `reviewQuestions`, `areaItems`. Link to life areas by id or link, never by name.
 6. Add it to `apps/web/src/modules.ts`. Nothing else in the app changes.
 7. Write tests for the service and for any event the module publishes or consumes.
 8. Run `pnpm verify`, then check the pages in a browser (desktop, phone, light and dark).

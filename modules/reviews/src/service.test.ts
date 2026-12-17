@@ -50,3 +50,21 @@ describe("review indicators (AUD-04)", () => {
     expect(byModule(all).map(([id, list]) => [id, list.length])).toEqual([["planning", 2], ["calendar", 4], ["habits", 2], ["habits-routines", 1], ["goals", 1]]);
   });
 });
+
+import { upcomingReviews } from "./service";
+
+describe("upcoming reviews (ADR-0022)", () => {
+  const r = (period: Review["period"], start: string): Review => ({ id: start, period, start, end: "", status: "done", step: 0, answers: {}, metrics: [], highlights: [], priorities: [], aiSummary: null, createdAt: "", updatedAt: "", deletedAt: null });
+  it("follows the same rule as dueReview: weekly from Thursday, monthly two days before the end", () => {
+    // Wed 2026-12-16; week starts Sat 2026-12-12; last week (from 12-05) done
+    const list = upcomingReviews([r("weekly", "2026-12-05")], "2026-12-16");
+    expect(list).toEqual([
+      { period: "weekly", start: "2026-12-12", end: "2026-12-18", opensOn: "2026-12-17", dueNow: false },
+      { period: "monthly", start: "2026-12-01", end: "2026-12-31", opensOn: "2026-12-29", dueNow: false },
+    ]);
+    // Thursday: the weekly review is due now and comes first
+    expect(upcomingReviews([r("weekly", "2026-12-05")], "2026-12-17")[0]).toMatchObject({ period: "weekly", dueNow: true });
+    // done this week → next week's opens on its Thursday
+    expect(upcomingReviews([r("weekly", "2026-12-05"), r("weekly", "2026-12-12")], "2026-12-18").find((x) => x.period === "weekly")).toMatchObject({ start: "2026-12-19", opensOn: "2026-12-24" });
+  });
+});

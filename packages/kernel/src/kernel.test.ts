@@ -134,6 +134,14 @@ describe("kernel", () => {
   });
 });
 
+describe("agenda source (ADR-0022)", () => {
+  it("each agenda item carries the module it comes from", async () => {
+    const a = defineModule({ id: "aa", name: "a", version: "1", agenda: () => ({ items: async (from) => [{ key: "x", date: from, title: "x", icon: "i", path: "/" }] }) });
+    const k = await createKernel({ modules: [a], dbName: `ag-${Math.random()}` });
+    expect((await k.agenda("2026-12-17", "2026-12-17"))[0]).toMatchObject({ key: "x", moduleId: "aa" });
+  });
+});
+
 describe("event bus", () => {
   it("isolates failing handlers", async () => {
     const onError = vi.fn();

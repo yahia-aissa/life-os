@@ -67,14 +67,29 @@ export interface ModuleRoute {
   component: UIComponent;
 }
 
+/**
+ * What a home widget receives (ADR-0022). `date` is the day chosen on the
+ * Today tab (today by default); `period` is the range chosen on the Overview tab.
+ * Widgets read their own module's data — the home page computes nothing.
+ */
+export interface WidgetProps {
+  date: string;
+  isToday: boolean;
+  period: { from: string; to: string; label: string };
+}
+
 export interface ModuleWidget {
   id: string;
   title: string;
-  /** Where the widget can appear */
-  slots: Array<"today" | "analytics">;
+  /** Where the widget can appear: the Today tab, the Overview tab, analytics */
+  slots: Array<"today" | "overview" | "analytics">;
   size: "sm" | "md" | "lg" | "full";
   order: number;
   component: UIComponent;
+  /** Today tab: the widget follows the chosen day (otherwise it is shown for today only) */
+  anyDay?: boolean;
+  /** Off until the person turns it on in «تخصيص» */
+  defaultHidden?: boolean;
 }
 
 export interface ModuleStorage {
@@ -145,6 +160,8 @@ export interface EntityProvider {
 /** Something that belongs on a given day in the calendar / today view (a task due, a review, …). */
 export interface AgendaItem {
   key: string;
+  /** filled in by `kernel.agenda`: the module the item comes from */
+  moduleId?: string;
   date: string;
   /** minutes since midnight; omitted for all-day items */
   start?: number;

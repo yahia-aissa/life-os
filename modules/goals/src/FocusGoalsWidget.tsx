@@ -1,12 +1,12 @@
 import { AppLink, useLiveQuery } from "@life-os/kernel/react";
-import { Card, CardHeader } from "@life-os/ui";
+import { Card, CardHeader, Progress } from "@life-os/ui";
 import { signals } from "./engine";
-import { useGoalsData } from "./hooks";
+import { useGoalsData, useProjects } from "./hooks";
 import { currentPeriod } from "./periods";
 import type { Goal } from "./types";
 import { GoalProgress } from "./ui";
 
-/** Today: the focus of this week/month (in order), then pinned goals, else active ones. */
+/** Overview (ADR-0022): the focus of this week/month (in order), then pinned goals, else active ones. */
 export function FocusGoalsWidget() {
   const { service, data } = useGoalsData();
   const focus = useLiveQuery(async () => {
@@ -37,6 +37,29 @@ export function FocusGoalsWidget() {
             </AppLink>
           );
         })
+      )}
+    </Card>
+  );
+}
+
+/** Overview: projects in progress, with the same progress as the projects page (useProjects). */
+export function ActiveProjectsWidget() {
+  const views = useProjects();
+  if (!views) return null;
+  const active = views.filter((v) => v.project.status === "active").slice(0, 6);
+  return (
+    <Card>
+      <CardHeader title="المشاريع النشطة" icon="layers" action={<AppLink to="/projects" className="text-xs text-accent">المشاريع</AppLink>} />
+      {active.length === 0 ? <p className="text-xs text-muted">لا مشاريع قيد العمل.</p> : (
+        <ul className="space-y-3">{active.map(({ project: p, tasks, progress }) => (
+          <li key={p.id}>
+            <AppLink to={`/projects?id=${p.id}`} className="mb-1 flex items-baseline justify-between gap-2 text-sm hover:text-accent">
+              <span className="truncate">{p.title}</span>
+              <span className="shrink-0 text-[11px] text-muted">{tasks.filter((t) => t.done).length}/{tasks.length} مهام{p.dueDate ? ` · ${p.dueDate}` : ""}</span>
+            </AppLink>
+            {progress !== null && <Progress value={progress} />}
+          </li>
+        ))}</ul>
       )}
     </Card>
   );

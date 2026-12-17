@@ -1,6 +1,6 @@
 import { defineModule } from "@life-os/kernel";
 import { z } from "zod";
-import { ReviewDueWidget } from "./ReviewDueWidget";
+import { ReviewDueWidget, UpcomingReviewsWidget } from "./ReviewDueWidget";
 import { ReviewsPage } from "./ReviewsPage";
 import { createReviewsService } from "./service";
 import { CORE_QUESTIONS, MODULE_ID } from "./types";
@@ -15,7 +15,10 @@ export const reviewsModule = defineModule({
 
   nav: [{ label: "المراجعات", icon: "history", path: "/reviews", order: 10, group: "insights", keywords: ["مراجعة", "أسبوعية", "شهرية"] }],
   routes: [{ path: "/reviews", component: ReviewsPage }],
-  widgets: [{ id: "review-due", title: "المراجعة", slots: ["today"], size: "full", order: 5, component: ReviewDueWidget }],
+  widgets: [
+    { id: "review-due", title: "المراجعة", slots: ["today"], size: "full", order: 5, component: ReviewDueWidget },
+    { id: "upcoming-reviews", title: "المراجعات القادمة", slots: ["overview"], size: "md", order: 42, component: UpcomingReviewsWidget },
+  ],
 
   aiTools: (ctx) => {
     const service = createReviewsService(ctx);

@@ -3,7 +3,7 @@ import { z } from "zod";
 import { parseQuickAdd } from "./quick-add";
 import { createTasksService, selectTasks, morningSummary } from "./service";
 import { TasksPage } from "./TasksPage";
-import { TodayTasksWidget } from "./TodayTasksWidget";
+import { PrioritiesWidget, TodayTasksWidget } from "./TodayTasksWidget";
 import { MODULE_ID } from "./types";
 
 /**
@@ -26,7 +26,8 @@ export const planningModule = defineModule({
   nav: [{ label: "المهام", icon: "tasks", path: "/tasks", order: 20, group: "execution", keywords: ["مهمة"] }],
   routes: [{ path: "/tasks", component: TasksPage }],
   widgets: [
-    { id: "today-tasks", title: "مهام اليوم", slots: ["today"], size: "lg", order: 10, component: TodayTasksWidget },
+    { id: "priorities", title: "أولويات اليوم", slots: ["today"], size: "md", order: 6, anyDay: true, component: PrioritiesWidget },
+    { id: "today-tasks", title: "مهام اليوم", slots: ["today"], size: "lg", order: 10, anyDay: true, component: TodayTasksWidget },
   ],
 
   reviewQuestions: [

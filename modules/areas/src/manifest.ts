@@ -1,5 +1,6 @@
 import { AREA_ENTITY, defineModule, matchesSearch } from "@life-os/kernel";
 import { z } from "zod";
+import { AreasOverviewWidget } from "./AreasOverviewWidget";
 import { AreasPage } from "./AreasPage";
 import { areaStats, createAreasService, itemsOfArea, latestScore } from "./service";
 import { MODULE_ID } from "./types";
@@ -25,6 +26,7 @@ export const areasModule = defineModule({
     ],
   }],
   routes: [{ path: "/areas", component: AreasPage }],
+  widgets: [{ id: "areas-overview", title: "مجالات الحياة", slots: ["overview"], size: "md", order: 30, component: AreasOverviewWidget }],
 
   reviewQuestions: [{ id: "areas-wheel", prompt: "قيّم رضاك عن مجالات حياتك في «عجلة الحياة». أي مجال تريد أن تمنحه اهتماماً أكبر الشهر القادم؟", periods: ["monthly"] }],
 
