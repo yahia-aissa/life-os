@@ -1,5 +1,34 @@
-import { localDate, nowIso, type ModuleContext } from "@life-os/kernel";
-import type { Highlight, LearningSettings, Resource, ResourceKind, Session, Skill } from "./types";
+import { addDays, localDate, matchesSearch, nowIso, type ModuleContext } from "@life-os/kernel";
+import type { Highlight, LearningSettings, ReadingStatus, Resource, ResourceKind, Session, Skill } from "./types";
+
+const MAX_COVER_CHARS = 400_000;
+const isDay = (d: unknown): d is string => typeof d === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d);
+/** A local day stored the way startedAt/finishedAt always were (an instant), at local noon. */
+const dayToIso = (d: string) => new Date(`${d}T12:00:00`).toISOString();
+export const isoDay = (iso: string | null | undefined) => (iso ? localDate(new Date(iso)) : null);
+
+/** Library fields filled in for rows written before ADR-0016. */
+export function normalizeResource(r: Resource): Resource & Required<Pick<Resource, "category" | "language" | "summary" | "benefits">> & { cover: string | null } {
+  return { ...r, cover: r.cover ?? null, category: r.category ?? "", language: r.language ?? "", summary: r.summary ?? "", benefits: r.benefits ?? [] };
+}
+export type Book = ReturnType<typeof normalizeResource>;
+
+export interface BookInput {
+  id?: string;
+  title: string;
+  author?: string;
+  total: number;
+  status?: ReadingStatus;
+  cover?: string | null;
+  category?: string;
+  language?: string;
+  summary?: string;
+  benefits?: string[];
+  rating?: number | null;
+  /** local days */
+  startedOn?: string | null;
+  finishedOn?: string | null;
+}
 
 export function createLearningService(ctx: ModuleContext) {
   const resources = ctx.repository<Resource>("resources", "resource");
@@ -23,6 +52,111 @@ export function createLearningService(ctx: ModuleContext) {
     },
 
     updateResource: (id: string, patch: Partial<Pick<Resource, "title" | "author" | "total" | "kind" | "rating">>) => resources.update(id, patch),
+
+    /* ---------------------------- personal library --------------------------- */
+    listBooks: async () => (await resources.list((r) => r.kind === "book")).map(normalizeResource),
+    async getBook(id: string) {
+      const r = await resources.get(id);
+      return r && !r.deletedAt ? normalizeResource(r) : undefined;
+    },
+    /** Adds or edits a book (a resource of kind "book" — the same row the rest of the app knows). */
+    async saveBook(input: BookInput): Promise<Book> {
+      const title = input.title.trim();
+      if (!title) throw new Error("اكتب عنوان الكتاب");
+      if (!(input.total >= 1 && input.total <= 20000)) throw new Error("عدد الصفحات بين 1 و20000");
+      if (input.cover && (!input.cover.startsWith("data:image/") || input.cover.length > MAX_COVER_CHARS)) throw new Error("صورة الغلاف غير صالحة أو كبيرة جداً");
+      if (input.rating != null && !(input.rating >= 1 && input.rating <= 5)) throw new Error("التقييم من 1 إلى 5");
+      for (const d of [input.startedOn, input.finishedOn]) if (d && !isDay(d)) throw new Error("التاريخ غير صالح");
+      if (input.startedOn && input.finishedOn && input.finishedOn < input.startedOn) throw new Error("تاريخ الإنهاء قبل تاريخ البداية");
+      const existing = input.id ? await resources.get(input.id) : undefined;
+      const status = input.status ?? existing?.status ?? "want";
+      const data: Partial<Resource> = {
+        kind: "book", title, author: (input.author ?? "").trim(), total: Math.round(input.total),
+        cover: input.cover ?? null, category: (input.category ?? "").trim(), language: (input.language ?? "").trim(),
+        summary: (input.summary ?? "").trim(), benefits: (input.benefits ?? []).map((b) => b.trim()).filter(Boolean),
+        rating: input.rating ?? null, status,
+        startedAt: input.startedOn !== undefined ? (input.startedOn ? dayToIso(input.startedOn) : null) : existing?.startedAt ?? (status === "active" || status === "done" ? nowIso() : null),
+        finishedAt: input.finishedOn !== undefined ? (input.finishedOn ? dayToIso(input.finishedOn) : null) : existing?.finishedAt ?? (status === "done" ? nowIso() : null),
+      };
+      if (status === "done") data.progress = Math.round(input.total);
+      else if (existing) data.progress = Math.min(existing.progress, Math.round(input.total));
+      const row = existing ? await resources.update(existing.id, data) : await resources.create({ progress: 0, ...data } as Omit<Resource, keyof import("@life-os/kernel").BaseEntity>);
+      if (status === "done" && existing?.status !== "done") await ctx.events.emit("learning.resource.finished", { resourceId: row.id, title: row.title, kind: row.kind });
+      return normalizeResource(row);
+    },
+
+    /**
+     * Records reading: where you reached (the current page), optional minutes and note.
+     * With `time`, the minutes also go to the calendar's time tracking as one entry
+     * (the session then points to it — the time is recorded once).
+     */
+    async logReading(bookId: string, input: { toPage: number; date?: string; minutes?: number; note?: string; time?: { start: string } }): Promise<{ book: Book; habitError?: string }> {
+      const r = await resources.get(bookId);
+      if (!r || r.deletedAt) throw new Error("الكتاب غير موجود");
+      const date = input.date ?? localDate();
+      if (!isDay(date)) throw new Error("التاريخ غير صالح");
+      const minutes = Math.max(0, Math.round(input.minutes ?? 0));
+      if (minutes > 1440) throw new Error("المدة غير صالحة");
+      const reached = Math.max(0, Math.min(r.total, Math.round(input.toPage)));
+      const units = Math.max(0, reached - r.progress);
+      let session: Session | undefined;
+      if (input.time && minutes > 0) {
+        const [h, m] = input.time.start.split(":").map(Number);
+        const start = h! * 60 + m!, end = Math.min(1439, start + minutes);
+        const hh = (x: number) => `${String(Math.floor(x / 60)).padStart(2, "0")}:${String(x % 60).padStart(2, "0")}`;
+        const entry = await ctx.runTool<{ id: string }>("calendar_log_time", { title: r.title, date, start: hh(start), end: hh(end), refType: "resource", refId: r.id, category: "learning" });
+        // the timer event already created the session for this entry: complete it rather than adding a second
+        session = (await sessions.list((x) => x.entryId === entry.id))[0];
+        if (session) session = await sessions.update(session.id, { date, units, toUnit: reached, note: (input.note ?? "").trim() });
+        else session = await sessions.create({ resourceId: r.id, skillId: null, date, minutes, units, toUnit: reached, note: (input.note ?? "").trim(), entryId: entry.id });
+      } else {
+        session = await sessions.create({ resourceId: r.id, skillId: null, date, minutes, units, toUnit: reached, note: (input.note ?? "").trim(), entryId: null });
+        await ctx.events.emit("learning.session.logged", { minutes, resourceId: r.id, skillId: null });
+      }
+      let updated = await resources.update(r.id, { progress: Math.max(r.progress, reached), status: r.status === "want" || r.status === "dropped" ? "active" : r.status, startedAt: r.startedAt ?? dayToIso(date) });
+      if (reached >= r.total && r.status !== "done") updated = await service.setStatus(updated, "done");
+      const habitError = await service.syncHabit(date);
+      return { book: normalizeResource(updated), habitError };
+    },
+
+    /**
+     * Time from the calendar's timer for a book becomes a reading session that
+     * points to the entry (once per entry). Pages can be added afterwards.
+     */
+    async onTimeTracked(entryId: string, minutes: number, ref: { type: string; id: string } | null, date = localDate()) {
+      if (ref?.type !== "resource" || minutes <= 0) return;
+      const r = await resources.get(ref.id);
+      if (!r || r.deletedAt) return;
+      if ((await sessions.list((x) => x.entryId === entryId)).length) return;
+      await sessions.create({ resourceId: r.id, skillId: null, date, minutes, units: 0, toUnit: r.progress, note: "", entryId });
+      await service.syncHabit(date);
+    },
+
+    /**
+     * The linked reading habit gets the day's reading through its own record
+     * (habits_log): done for a yes/no habit, the day's pages or minutes otherwise.
+     */
+    async syncHabit(date: string): Promise<string | undefined> {
+      const s = await service.getSettings();
+      if (!s.habitId) return undefined;
+      try {
+        const habits = await ctx.runTool<{ id: string; measure: string; unit?: string }[]>("habits_overview", {});
+        const h = habits.find((x) => x.id === s.habitId);
+        if (!h) return "العادة المرتبطة غير موجودة";
+        const day = (await sessions.list((x) => x.date === date && !!x.resourceId));
+        const pages = day.reduce((t, x) => t + x.units, 0), mins = day.reduce((t, x) => t + x.minutes, 0);
+        if (h.measure === "binary") await ctx.runTool("habits_log", { habitId: h.id, date, status: "done" });
+        else if (h.measure === "duration") { if (mins > 0) await ctx.runTool("habits_log", { habitId: h.id, date, value: mins }); }
+        else if (pages > 0) await ctx.runTool("habits_log", { habitId: h.id, date, value: pages });
+        return undefined;
+      } catch (e) {
+        return e instanceof Error ? e.message : "تعذّر تسجيل العادة المرتبطة";
+      }
+    },
+    updateSessionNote: (id: string, note: string) => sessions.update(id, { note: note.slice(0, 2000) }),
+    removeSession: (id: string) => sessions.remove(id),
+    removeHighlight: (id: string) => highlights.remove(id),
+    removeBook: (id: string) => resources.remove(id),
 
     async setStatus(r: Resource, status: Resource["status"]) {
       const patch: Partial<Resource> = { status };
@@ -57,7 +191,7 @@ export function createLearningService(ctx: ModuleContext) {
     addHighlight: (resourceId: string, text: string, page: number | null) => highlights.create({ resourceId, text: text.trim(), page }),
 
     async getSettings(): Promise<LearningSettings> {
-      return (await settings.get("settings")) ?? { id: "settings", yearlyBooks: 12 };
+      return { id: "settings", yearlyBooks: 12, areaId: null, habitId: null, ...((await settings.get("settings")) ?? {}) };
     },
     saveSettings: (patch: Partial<Omit<LearningSettings, "id">>) => service.getSettings().then((s) => settings.put({ ...s, ...patch })),
   };
@@ -84,6 +218,32 @@ export function readingPace(finished: number, target: number, today: string): { 
   const end = new Date(`${today.slice(0, 4)}-12-31T12:00:00Z`).getTime();
   const weeksLeft = Math.max(1, Math.ceil((end - new Date(`${today}T12:00:00Z`).getTime()) / (7 * 86_400_000)));
   return { remaining, weeksLeft, perWeek: Math.round((remaining / weeksLeft) * 10) / 10 };
+}
+
+/* ------------------------------- library views ------------------------------ */
+export interface LibraryFilter { q: string; status: ReadingStatus | ""; category: string; language: string }
+export function filterBooks(books: Book[], f: LibraryFilter): Book[] {
+  return books.filter((b) => (!f.status || b.status === f.status) && (!f.category || b.category === f.category) && (!f.language || b.language === f.language) && (!f.q.trim() || matchesSearch(`${b.title} ${b.author} ${b.category}`, f.q)));
+}
+export const distinct = (books: Book[], key: "category" | "language") => [...new Set(books.map((b) => b[key]).filter(Boolean))].sort((a, b) => a.localeCompare(b, "ar"));
+
+/** The numbers of the library overview — from the books and sessions only. */
+export function libraryStats(books: Book[], sessions: Session[], target: number, today: string) {
+  const ids = new Set(books.map((b) => b.id));
+  const reading = sessions.filter((s) => s.resourceId && ids.has(s.resourceId));
+  const inRange = (from: string) => reading.filter((s) => s.date >= from && s.date <= today);
+  const month = inRange(`${today.slice(0, 7)}-01`), week = inRange(addDays(today, -6));
+  const year = today.slice(0, 4);
+  const finishedThisYear = books.filter((b) => b.status === "done" && isoDay(b.finishedAt)?.startsWith(year)).length;
+  return {
+    reading: books.filter((b) => b.status === "active").length,
+    want: books.filter((b) => b.status === "want").length,
+    done: books.filter((b) => b.status === "done").length,
+    finishedThisYear, target, pace: readingPace(finishedThisYear, target, today),
+    pagesMonth: month.reduce((t, s) => t + s.units, 0),
+    minutesWeek: week.reduce((t, s) => t + s.minutes, 0),
+    sessionsWeek: week.length,
+  };
 }
 
 /** Deterministic cover colour from the title. */

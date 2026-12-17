@@ -2,6 +2,7 @@ import { localDate } from "@life-os/kernel";
 import { useKernel, useLiveQuery, useModuleContext, useQueryParam } from "@life-os/kernel/react";
 import { Badge, Button, Card, CardHeader, ChoiceChips, cn, Dialog, EmptyState, Field, Icon, Input, PageHeader, Progress, Ring, Tabs, Textarea } from "@life-os/ui";
 import { useMemo, useState } from "react";
+import { Library } from "./Library";
 import { booksFinishedIn, coverHue, createLearningService, minutesIn, readingPace } from "./service";
 import { KIND_LABEL, MODULE_ID, RESOURCE_ENTITY, type Resource, type ResourceKind, type Skill } from "./types";
 
@@ -51,6 +52,14 @@ export function LearningPage() {
   const done = data.resources.filter((r) => r.status === "done" && kinds(r)).sort((a, b) => (b.finishedAt ?? "").localeCompare(a.finishedAt ?? ""));
   const weekMinutes = minutesIn(data.sessions, (() => { const d = new Date(); d.setDate(d.getDate() - 6); return localDate(d); })(), today);
   const showSkills = view === "all" || view === "skills";
+  if (view === "books") {
+    return (
+      <div className="mx-auto max-w-6xl">
+        <PageHeader title="المطالعة والمكتبة" subtitle="كتبك، ما تقرؤه الآن، وما تعلمته منها." action={<Tabs value={view} onChange={setView} items={[{ value: "all", label: "الكل" }, { value: "books", label: "الكتب" }, { value: "courses", label: "الدورات وغيرها" }, { value: "skills", label: "المهارات" }]} />} />
+        <Library />
+      </div>
+    );
+  }
   const showResources = view !== "skills";
 
   return (

@@ -5,7 +5,7 @@ import { booksFinishedIn, createLearningService, minutesIn } from "./service";
 import { KIND_LABEL, MODULE_ID, RESOURCE_ENTITY, SKILL_ENTITY, type Resource } from "./types";
 
 const resourceInfo = (r: Resource) => ({
-  type: RESOURCE_ENTITY, id: r.id, title: r.title, icon: KIND_LABEL[r.kind].icon, path: "/learning",
+  type: RESOURCE_ENTITY, id: r.id, title: r.title, icon: KIND_LABEL[r.kind].icon, path: r.kind === "book" ? `/learning?tab=books&book=${r.id}` : "/learning",
   subtitle: `${KIND_LABEL[r.kind].label}${r.author ? ` · ${r.author}` : ""}`, done: r.status === "done",
 });
 
@@ -34,12 +34,35 @@ export const learningModule = defineModule({
     keywords: ["كتاب", "دورة", "مهارة"],
     children: [
       { id: "all", label: "كل مصادر التعلم", path: "/learning" },
-      { id: "books", label: "المطالعة", path: "/learning?tab=books", icon: "book", keywords: ["كتب", "قراءة"] },
+      { id: "books", label: "المطالعة والمكتبة", path: "/learning?tab=books", icon: "book", keywords: ["كتب", "قراءة", "مكتبة", "مطالعة"] },
       { id: "courses", label: "الدورات والمصادر", path: "/learning?tab=courses" },
       { id: "skills", label: "المهارات", path: "/learning?tab=skills", icon: "growth" },
     ],
   }],
   routes: [{ path: "/learning", component: LearningPage }],
+
+  /* time from the calendar's one timer, linked to a book, becomes a reading session that points to the entry */
+  subscriptions: (ctx) => ({
+    "calendar.time.tracked": async ({ entryId, minutes, ref }) => {
+      await createLearningService(ctx).onTimeTracked(entryId, minutes, ref);
+    },
+  }),
+
+  areaItems: (ctx) => {
+    const service = createLearningService(ctx);
+    return {
+      items: async () => {
+        const s = await service.getSettings();
+        if (!s.areaId) return [];
+        const books = await service.listBooks();
+        const reading = books.filter((b) => b.status === "active");
+        return [
+          { areaId: s.areaId, type: "page", id: "learning/books", title: "المطالعة والمكتبة", icon: "book", path: "/learning?tab=books", subtitle: `${books.length} كتاباً · ${reading.length} قيد القراءة`, status: "active" },
+          ...reading.map((b) => ({ areaId: s.areaId!, type: RESOURCE_ENTITY, id: b.id, title: b.title, icon: "book", path: `/learning?tab=books&book=${b.id}`, subtitle: b.author || "كتاب", status: "active", progress: Math.round((b.progress / b.total) * 100) })),
+        ];
+      },
+    };
+  },
 
   reviewQuestions: [{ id: "learning-insight", prompt: "ما الفكرة الأهم التي تعلمتها، وكيف ستطبقها؟", periods: ["weekly", "monthly"] }],
 
