@@ -5,14 +5,14 @@
  * Day strings are manipulated with UTC arithmetic internally so DST and
  * time-zone offsets can never shift a date.
  */
+// building an Intl formatter is costly; it is made once per time zone and reused
+const dayFormats = new Map<string, Intl.DateTimeFormat>();
 export function localDate(date: Date = new Date(), timeZone?: string): string {
+  const key = timeZone ?? "";
+  let f = dayFormats.get(key);
   // en-CA formats as YYYY-MM-DD
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(date);
+  if (!f) dayFormats.set(key, (f = new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" })));
+  return f.format(date);
 }
 
 /** Week starts on Saturday (Algeria / most of the Arab world). */

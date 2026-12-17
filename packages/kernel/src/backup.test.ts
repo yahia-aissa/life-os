@@ -60,3 +60,18 @@ describe("backup", () => {
     k.close();
   });
 });
+
+describe("secret fields (AUD-01)", () => {
+  it("are never written to the file, and an import keeps the device's value", async () => {
+    const sec = defineModule({ id: "sec", name: "s", version: "1", storage: { tables: { settings: "id" }, secretFields: { settings: ["key"] } } });
+    const k = await createKernel({ modules: [sec], dbName: `sec-${Math.random()}` });
+    expect(k.secretFields).toEqual({ sec_settings: ["key"] });
+    const t = k.db.table("sec_settings");
+    await t.put({ id: "s", key: "SECRET", cap: 1, updatedAt: "1" });
+    const file = await exportBackup(k.db, { secrets: k.secretFields });
+    expect(JSON.stringify(file)).not.toContain("SECRET");
+    file.tables.sec_settings![0] = { id: "s", key: "OTHER", cap: 2, updatedAt: "2" };
+    await importBackup(k.db, file, "replace", { secrets: k.secretFields });
+    expect(await t.get("s")).toMatchObject({ key: "SECRET", cap: 2 });
+  });
+});

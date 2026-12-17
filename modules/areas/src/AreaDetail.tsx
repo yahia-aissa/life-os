@@ -1,6 +1,6 @@
 import { addDays, areaDescendants, navPages, PAGE_ENTITY, AREA_IMPORTANCE_LABEL, AREA_PRIORITY_LABEL, formatDay, localDate, type AreaItem, type AreaPriority, type LifeArea } from "@life-os/kernel";
 import { AppLink, useAreas, useKernel, useLiveQuery, usePin, useQueryParam } from "@life-os/kernel/react";
-import { BarChart, Button, Card, CardHeader, ChoiceChips, cn, EmptyState, EntityPicker, Icon, Input, LineChart, PinToggle, Progress, Signed, Switch, Textarea, useSortable, type PickableItem } from "@life-os/ui";
+import { BarChart, Button, Card, CardHeader, ChoiceChips, cn, EmptyState, EntityPicker, Icon, Input, LineChart, PinToggle, Progress, Signed, SwitchField, Textarea, useSortable, type PickableItem } from "@life-os/ui";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { AreaDialog } from "./AreaDialog";
 import { useAreaItems, useAssessments } from "./hooks";
@@ -71,7 +71,7 @@ export function AreaDetail({ id }: { id: string }) {
       </div>
 
       {subs.length > 0 && TAB_TYPES[tab] && (
-        <Switch className="mb-3" checked={withSubs} onChange={setWithSubs} label={`تشمل المجالات الفرعية (${subs.length})`} />
+        <SwitchField className="mb-3" checked={withSubs} onChange={setWithSubs} label={`تشمل المجالات الفرعية (${subs.length})`} />
       )}
 
       <div key={tab} className="motion-safe:animate-[lifeos-rise_220ms_ease-out]">

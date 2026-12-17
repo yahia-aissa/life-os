@@ -123,10 +123,12 @@ packages/kernel           ← العقد، السجل، الأحداث، الر�
 | البحث الشامل | `kernel.entities.search` (الصفحات كيان `page`) | محرك واحد لكل الوحدات؛ لا محرك بحث لكل وحدة |
 | لوحة الأوامر | `apps/web/src/CommandPalette.tsx` | نتائج مصنفة حسب النوع + `kernel.commands()` |
 | الوصول السريع | `kernel.pins` (جدول `core_pins`)، `usePin`، `PinToggle` | إشارات لا نسخ؛ تُزامن وتُنسخ احتياطياً |
-| الروابط | `kernel.links` (`core_links`) | `belongs`، `serves`، `area`، `about`… |
+| الروابط | `kernel.links` (`core_links`) | `belongs`، `serves`، `area`، `about`، `practice`…؛ `links.toMany` يقرأ روابط عناصر كثيرة دفعة واحدة |
+| حل المراجع | `kernel.entities.resolve` / `resolveMany` (و`ctx.resolveMany`) | `resolveMany` يقرأ عناصر نوع واحد دفعة واحدة إن أعلن المزوّد `getMany` (المهام تعلنه) — لا قراءة لكل عنصر (AUD-05) |
+| الاستعلام الحي المشترك | `useSharedLiveQuery(owner, key, fn)` في `@life-os/kernel/react` | استعلام واحد لكل البيانات الثقيلة يتشاركه كل مكوّن على الشاشة (العادات، الروتين) بدل استعلام لكل مكوّن (AUD-03) |
 | مجالات الحياة | `kernel.areas` (`core_areas`) | ADR-0007 |
-| الأحداث | `ctx.events` | `<module>.<entity>.<verb>` |
-| النسخ الاحتياطي | `exportBackup` / `importBackup` | كل الجداول، بما فيها الجداول الأساسية |
+| الأحداث | `ctx.events` | `<module>.<entity>.<verb>`؛ الحدث الذي تستمع له وحدات كثيرة (`calendar.time.tracked`) معلن مرة واحدة في النواة (AUD-18) |
+| النسخ الاحتياطي | `exportBackup` / `importBackup` (مع `kernel.secretFields`) | كل الجداول، بما فيها الجداول الأساسية؛ الحقول السرية (`storage.secretFields`، مثل مفتاح Claude) لا تدخل الملف، والاستيراد يُبقي قيمها على الجهاز (AUD-01) |
 | المزامنة | `apps/web/src/cloud` | صفاً صفاً، آخر تعديل يفوز؛ عدا `assistant_settings` وجداول `deviceOnly` (`syncedTableNames`) |
 | التذكيرات | `reminders` + `apps/web/src/notifications.ts` | الوحدات لا تستدعي واجهات الإشعارات؛ أوقات عدم الإزعاج في `ReminderPrefs.quiet` (النواة) |
 | التفضيلات | `localStorage` لكل جهاز (المظهر، الشريط الجانبي، عرض الأهداف) | البيانات لا تُحفظ في التفضيلات |

@@ -82,6 +82,8 @@ export const planningModule = defineModule({
     return [{
       type: "task", label: "مهمة", plural: "المهام", icon: "tasks",
       get: async (id) => { const t = await service.repo.get(id); return t && !t.deletedAt ? info(t) : undefined; },
+      // one read for many tasks (a goal's linked work, a project's tasks)
+      getMany: async (ids) => (await service.repo.table.bulkGet(ids)).filter((t) => !!t && !t.deletedAt).map((t) => info(t!)),
       search: async (q, limit) =>
         (await service.repo.list((t) => matchesSearch(t.title, q)))
           .sort((a, b) => (a.status === b.status ? b.updatedAt.localeCompare(a.updatedAt) : a.status === "todo" ? -1 : 1))

@@ -69,6 +69,8 @@ Plain `pnpm dev` runs the local-only app (no account, no sync).
      both inside learning, were published to `main` on 2026-12-17.
    - Vocal & artistic development module (ADR-0018, `docs/specs/vocal.md`), plus `storage.deviceOnly` (audio files stay on
      the device, not synced, kept in backups) and the `learning_create_skill` tool — published to `main` on 2026-12-17.
+   - Branch `claude/audit-fixes`: system audit phase B (docs/SYSTEM_AUDIT.md §23): AUD-01/02/03/04/05/07/09/18 fixed,
+     AUD-08/11/14 partly; browser scenarios now in `e2e/` (`pnpm e2e`) — not published yet.
    - Ask the user before merging to `main` (merging deploys).
 1. **Friends' accounts.** The user wants friends (Telegram) to install the app, each with their own account.
    - Blocker: the default SMTP won't send confirmation mails to them.

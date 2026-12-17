@@ -200,6 +200,13 @@ export function createHabitsService(ctx: ModuleContext) {
     async index() {
       return indexLogs(await logs.list());
     },
+    /**
+     * Logs from `from` on only (date index): enough for a day's state and its
+     * week/month quota, without reading years of history (AUD-03).
+     */
+    async recentIndex(from: string) {
+      return indexLogs((await logs.table.where("date").aboveOrEqual(from).toArray()).filter((l) => !l.deletedAt));
+    },
 
     /** Time recorded by the calendar's timer for a habit adds to that day's practice — once per entry. */
     async onTimeTracked(entryId: string, minutes: number, ref: { type: string; id: string } | null, date = localDate()) {

@@ -1,6 +1,6 @@
 import { exportBackup, groupSetting, importBackup, localDate, parseBackup, tableCounts, type Backup } from "@life-os/kernel";
 import { useKernel, useLiveQuery } from "@life-os/kernel/react";
-import { Badge, Button, Card, CardHeader, ChoiceChips, cn, Icon, PageHeader, Switch } from "@life-os/ui";
+import { Badge, Button, Card, CardHeader, ChoiceChips, cn, Icon, PageHeader, Switch, SwitchField } from "@life-os/ui";
 import { useEffect, useRef, useState } from "react";
 import { useMirrorStatus } from "./cloudMirror";
 import { saveFile } from "./platform";
@@ -45,7 +45,7 @@ export function SettingsPage() {
   });
 
   const doExport = async () => {
-    const backup = await exportBackup(kernel.db);
+    const backup = await exportBackup(kernel.db, { secrets: kernel.secretFields });
     const ok = await saveFile(`life-os-backup-${localDate()}.json`, JSON.stringify(backup, null, 2));
     if (!ok) {
       setMessage({ tone: "danger", text: "لم يكتمل التنزيل. أعد المحاولة ووافق على حفظ الملف." });
@@ -75,7 +75,7 @@ export function SettingsPage() {
 
   const doImport = async (mode: "merge" | "replace") => {
     if (!pending) return;
-    const result = await importBackup(kernel.db, pending.backup, mode);
+    const result = await importBackup(kernel.db, pending.backup, mode, { secrets: kernel.secretFields });
     const n = Object.values(result.written).reduce((s, c) => s + c, 0);
     setPending(null);
     setMessage({
@@ -228,7 +228,7 @@ function NavigationCard() {
           />
           <span className="block text-[11px] text-muted">«تلقائي» يصغّره على الشاشات المتوسطة. اختصار التبديل: Ctrl \</span>
         </div>
-        <Switch checked={!prefs.quickHidden} onChange={(v) => setPrefs({ quickHidden: !v })} label={`إظهار «الوصول السريع» (${pins?.length ?? 0} اختصارات)`} />
+        <SwitchField checked={!prefs.quickHidden} onChange={(v) => setPrefs({ quickHidden: !v })} label={`إظهار «الوصول السريع» (${pins?.length ?? 0} اختصارات)`} />
         {prefs.closedGroups.length > 0 && (
           <Button size="sm" variant="ghost" onClick={() => setPrefs({ closedGroups: [] })}>فتح كل المجموعات المطوية</Button>
         )}
@@ -335,7 +335,7 @@ function RemindersCard() {
       </ul>
 
       <div className={cn("border-t border-line py-3.5", !prefs.enabled && "pointer-events-none opacity-50")}>
-        <Switch checked={!!prefs.quiet} onChange={(v) => setPrefs({ ...prefs, quiet: v ? { from: 22 * 60, to: 6 * 60 } : null })} label="أوقات عدم الإزعاج (لا تذكيرات فيها)" />
+        <SwitchField checked={!!prefs.quiet} onChange={(v) => setPrefs({ ...prefs, quiet: v ? { from: 22 * 60, to: 6 * 60 } : null })} label="أوقات عدم الإزعاج (لا تذكيرات فيها)" />
         {prefs.quiet && (
           <div className="mt-2 flex flex-wrap items-center gap-2 ps-1 text-sm">
             <span className="text-muted">من</span>

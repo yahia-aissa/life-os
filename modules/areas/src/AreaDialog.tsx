@@ -1,6 +1,6 @@
 import { AREA_COLORS, AREA_ICONS, AREA_IMPORTANCE_LABEL, AREA_PRIORITY_LABEL, areaDescendants, areaTree, type AreaPriority, type LifeArea } from "@life-os/kernel";
 import { useAreas, useKernel } from "@life-os/kernel/react";
-import { Button, ChoiceChips, cn, Dialog, Field, Icon, Input, Select, Switch, Textarea } from "@life-os/ui";
+import { Button, ChoiceChips, cn, Dialog, Field, Icon, Input, Select, SwitchField, Textarea } from "@life-os/ui";
 import { useState } from "react";
 
 /** Create or edit an area (or a sub-area when `parentId` is given for a new one). */
@@ -101,7 +101,7 @@ export function AreaDialog({ area, parentId, onClose, onDeleted }: { area?: Life
           <ChoiceChips value={draft.priority} onChange={(priority) => set({ priority })} items={(["high", "medium", "low"] as AreaPriority[]).map((p) => ({ value: p, label: AREA_PRIORITY_LABEL[p].replace("أولوية ", "") }))} />
         </Field>
       </div>
-      <Switch checked={!draft.hidden} onChange={(v) => set({ hidden: !v })} label="يظهر في صفحة المجالات وعجلة الحياة" />
+      <SwitchField checked={!draft.hidden} onChange={(v) => set({ hidden: !v })} label="يظهر في صفحة المجالات وعجلة الحياة" />
       {area?.builtIn && <p className="text-[11px] text-muted">هذا من المجالات الافتراضية. يمكنك تعديله كما تشاء، وإن حذفته تستطيع استعادته لاحقاً.</p>}
       {confirmDelete && <p role="alert" className="text-xs text-danger">الحذف لا يمس الأهداف والمهام المرتبطة، لكنها تصبح بلا مجال. مجالاته الفرعية تنتقل إلى المجال الأعلى. اضغط «تأكيد الحذف» للمتابعة.</p>}
       {error && <p role="alert" className="text-sm text-danger">{error}</p>}

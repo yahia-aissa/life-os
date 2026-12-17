@@ -1,5 +1,5 @@
 import { useQueryParam } from "@life-os/kernel/react";
-import { Button, cn, Dialog, EmptyState, Field, Icon, Input, Switch, Textarea, useSortable } from "@life-os/ui";
+import { Button, cn, Dialog, EmptyState, Field, Icon, Input, SwitchField, Textarea, useSortable } from "@life-os/ui";
 import { useState } from "react";
 import type { VisionData } from "./hooks";
 import { useVisionService } from "./hooks";
@@ -65,7 +65,7 @@ export function ValuesView({ data }: { data: VisionData }) {
 
       {archived.length > 0 && (
         <div>
-          <Switch checked={showArchived} onChange={setShowArchived} label={`القيم المؤرشفة (${archived.length})`} />
+          <SwitchField checked={showArchived} onChange={setShowArchived} label={`القيم المؤرشفة (${archived.length})`} />
           {showArchived && (
             <ul className="mt-3 flex flex-wrap gap-2">
               {archived.map((v) => (

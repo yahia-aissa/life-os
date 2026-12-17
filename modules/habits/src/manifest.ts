@@ -1,6 +1,6 @@
 import { addDays, daysBetween, defineModule, localDate, matchesSearch, metricsProvider, startOfWeek, type Reminder } from "@life-os/kernel";
 import { z } from "zod";
-import { criterionLabel, dayInfo, indexLogs, quotaState, scheduleLabel, stats, streak, targetOn, type LogIndex } from "./engine";
+import { criterionLabel, dayInfo, quotaState, scheduleLabel, stats, streak, targetOn, type LogIndex } from "./engine";
 import { HABITS_TABS, HabitsPage } from "./HabitsPage";
 import { routineDay, routineStats, scheduleText, totalMinutes, type FullRoutine, type FullSession } from "./routine";
 import { createRoutineService } from "./routineService";
@@ -120,8 +120,9 @@ export const habitsModule = defineModule({
       ],
       items: async (date) => {
         const routinesSvc = createRoutineService(ctx, service);
-        const [habits, logs, routines, sessions] = await Promise.all([service.listHabits(), service.logs.list(), routinesSvc.listRoutines(), routinesSvc.listSessions()]);
-        return [...habitReminders(habits, indexLogs(logs), date), ...routineReminders(routines, sessions, date)];
+        // a day's state and its week/month quota need ~6 weeks of logs, not the whole history
+        const [habits, idx, routines, sessions] = await Promise.all([service.listHabits(), service.recentIndex(addDays(date, -45)), routinesSvc.listRoutines(), routinesSvc.listSessions()]);
+        return [...habitReminders(habits, idx, date), ...routineReminders(routines, sessions, date)];
       },
     };
   },
@@ -130,9 +131,12 @@ export const habitsModule = defineModule({
   metrics: (ctx) => {
     const service = createHabitsService(ctx);
     return metricsProvider(
-      async () => {
-        const [habits, logs, sessions] = await Promise.all([service.listHabits({ includeArchived: true }), service.logs.list(), createRoutineService(ctx, service).listSessions()]);
-        return { habits, idx: indexLogs(logs), today: localDate(), sessions };
+      async (span) => {
+        const habits = await service.listHabits({ includeArchived: true });
+        // streak highlights need the history; otherwise the asked period plus a month of quota windows is enough (AUD-03)
+        const streaks = habits.some((h) => h.showStreak && h.status === "active");
+        const [idx, sessions] = await Promise.all([streaks ? service.index() : service.recentIndex(addDays(span.from, -40)), createRoutineService(ctx, service).listSessions()]);
+        return { habits, idx, today: localDate(), sessions };
       },
       ({ habits, idx, today, sessions }, from, to) => {
         const inRange = sessions.filter((x) => x.date >= from && x.date <= to);
@@ -233,9 +237,10 @@ export const habitsModule = defineModule({
   aiTools: (ctx) => {
     const service = createHabitsService(ctx);
     const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
-    const snapshot = async () => {
-      const [habits, logs] = await Promise.all([service.listHabits(), service.logs.list()]);
-      return { habits, idx: indexLogs(logs) };
+    /** `from`: read logs from that day only (null = the whole history, e.g. for streaks). */
+    const snapshot = async (from: string | null) => {
+      const [habits, idx] = await Promise.all([service.listHabits(), from ? service.recentIndex(from) : service.index()]);
+      return { habits, idx };
     };
     return [
       {
@@ -244,8 +249,9 @@ export const habitsModule = defineModule({
         mutates: false,
         input: z.object({}),
         execute: async () => {
-          const { habits, idx } = await snapshot();
           const today = localDate();
+          const streaks = (await service.listHabits()).some((h) => h.showStreak);
+          const { habits, idx } = await snapshot(streaks ? null : addDays(today, -45));
           return {
             habits: habits.map((h) => ({ h, i: dayInfo(h, idx, today, today), q: quotaState(h, idx, today, today) }))
               .filter(({ i, q }) => i.required || i.log || (q && !q.met))
@@ -259,9 +265,9 @@ export const habitsModule = defineModule({
         mutates: false,
         input: z.object({}),
         execute: async () => {
-          const { habits, idx } = await snapshot();
           const today = localDate();
           const from = addDays(startOfWeek(today), -21);
+          const { habits, idx } = await snapshot(from);
           return habits.map((h) => {
             const s = stats(h, idx, from, today, today);
             return { id: h.id, name: h.name, status: h.status, measure: h.measure, schedule: scheduleLabel(h.schedule), criterion: criterionLabel(h, targetOn(h, today)), areaId: h.areaId, last4Weeks: { rate: s.rate, unrecorded: s.unrecorded, how: s.explanation }, why: h.why || undefined };

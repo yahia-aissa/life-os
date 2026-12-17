@@ -1,6 +1,6 @@
 import { areaColor, formatDay, localDate } from "@life-os/kernel";
 import { AppLink, useAreas, useQueryParam } from "@life-os/kernel/react";
-import { Button, ChoiceChips, cn, Dialog, EmptyState, Field, Icon, Input, Switch, Textarea } from "@life-os/ui";
+import { Button, ChoiceChips, cn, Dialog, EmptyState, Field, Icon, Input, SwitchField, Textarea } from "@life-os/ui";
 import { useState, type CSSProperties } from "react";
 import type { VisionData } from "./hooks";
 import { useVisionService } from "./hooks";
@@ -48,7 +48,7 @@ export function VisionsView({ data }: { data: VisionData }) {
 
       {archived.length > 0 && (
         <section>
-          <Switch checked={showArchived} onChange={setShowArchived} label={`الرؤى المؤرشفة (${archived.length})`} />
+          <SwitchField checked={showArchived} onChange={setShowArchived} label={`الرؤى المؤرشفة (${archived.length})`} />
           {showArchived && (
             <div className="mt-3 grid gap-3 md:grid-cols-2">
               {archived.map((v) => <VisionCard key={v.id} vision={v} onOpen={() => setId(v.id)} />)}

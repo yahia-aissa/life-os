@@ -29,6 +29,8 @@ export interface LinksApi {
   from(source: EntityRef, relation?: string): Promise<Link[]>;
   /** Links where the entity is the target (backlinks). */
   to(target: EntityRef, relation?: string): Promise<Link[]>;
+  /** Backlinks of many entities in one read (instead of one `to` per entity). */
+  toMany(targets: EntityRef[], relation?: string): Promise<Link[]>;
 }
 
 export const LINKS_TABLE = "core_links";
@@ -71,6 +73,15 @@ export function createLinksApi(table: Table<Link, string>): LinksApi {
       return table
         .where("[sourceType+sourceId]")
         .equals([source.type, source.id])
+        .filter((l) => !relation || l.relation === relation)
+        .toArray();
+    },
+
+    async toMany(targets, relation) {
+      if (!targets.length) return [];
+      return table
+        .where("[targetType+targetId]")
+        .anyOf(targets.map((t) => [t.type, t.id]))
         .filter((l) => !relation || l.relation === relation)
         .toArray();
     },

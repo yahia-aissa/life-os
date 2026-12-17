@@ -14,6 +14,12 @@ export interface KernelEvents {
   "entity.created": { entityType: string; id: string };
   "entity.updated": { entityType: string; id: string };
   "entity.deleted": { entityType: string; id: string };
+  /**
+   * Published by the calendar when time is recorded (its one timer or a manual
+   * entry, ADR-0011). Declared here once because several modules listen to it
+   * (habits, learning, vocal) and a module cannot import another (AUD-18).
+   */
+  "calendar.time.tracked": { entryId: string; minutes: number; ref: { type: string; id: string } | null };
 }
 
 export type EventName = keyof KernelEvents;

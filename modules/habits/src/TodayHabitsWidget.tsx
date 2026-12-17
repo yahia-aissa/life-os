@@ -2,7 +2,7 @@ import { formatTime, localDate } from "@life-os/kernel";
 import { AppLink } from "@life-os/kernel/react";
 import { Card, CardHeader, cn, EmptyState, Ring } from "@life-os/ui";
 import { criterionLabel, dayInfo, quotaState } from "./engine";
-import { useHabitsData, useRoutinesData } from "./hooks";
+import { useRecentHabitsData, useRoutineList } from "./hooks";
 import { HabitIcon, LogControl, QuotaLine } from "./ui";
 
 /**
@@ -10,9 +10,10 @@ import { HabitIcon, LogControl, QuotaLine } from "./ui";
  * service as the habits page, so both always agree.
  */
 export function TodayHabitsWidget() {
-  const { data, idx } = useHabitsData();
-  const routines = useRoutinesData().data?.routines ?? [];
   const today = localDate();
+  // today and this week/month only: no history read on the Today page (AUD-03)
+  const { data, idx } = useRecentHabitsData(today);
+  const routines = useRoutineList().data?.routines ?? [];
   if (!data) return null;
   const rows = data.habits.map((h) => ({ h, i: dayInfo(h, idx, today, today), q: quotaState(h, idx, today, today) }));
   const due = rows.filter(({ i }) => i.required).sort((a, b) => Number(b.h.priority) - Number(a.h.priority) || (a.h.preferredAt ?? 9999) - (b.h.preferredAt ?? 9999));

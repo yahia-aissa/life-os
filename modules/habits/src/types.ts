@@ -321,7 +321,5 @@ declare module "@life-os/kernel" {
     "habits.habit.completed": { habitId: string; name: string; date: string; areaId: string | null };
     "habits.routine.completed": { routineId: string; name: string; date: string };
     "habits.session.finished": { routineId: string; sessionId: string; date: string; status: SessionStatus };
-    /** published by the calendar's timer (ADR-0011); declared here too so this module can listen to it */
-    "calendar.time.tracked": { entryId: string; minutes: number; ref: { type: string; id: string } | null };
   }
 }

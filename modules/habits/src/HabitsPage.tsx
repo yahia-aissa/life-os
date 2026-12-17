@@ -7,7 +7,7 @@ import { criterionLabel, scheduleLabel, stats, targetOn } from "./engine";
 import { HabitDetail } from "./HabitDetail";
 import { HabitDialog } from "./HabitDialog";
 import { AnalyticsView, HabitsListView, OverviewView, TrackingView } from "./HabitsViews";
-import { useHabitsData } from "./hooks";
+import { useHabitsData, useHabitsService } from "./hooks";
 import { LIBRARY, type LibraryHabit } from "./library";
 import type { Habit, HabitTemplate } from "./types";
 import { HabitIcon } from "./ui";
@@ -77,7 +77,7 @@ export function HabitsPage() {
 /** Templates to start from: built-in examples and the person's own. Nothing is added until chosen. */
 function LibraryDialog({ templates, onPick, onClose }: { templates: HabitTemplate[]; onPick: (h: LibraryHabit) => void; onClose: () => void }) {
   const [cat, setCat] = useState(LIBRARY[0]!.id);
-  const { service } = useHabitsData();
+  const service = useHabitsService();
   const own = templates.filter((t) => t.category === cat);
   const group = LIBRARY.find((g) => g.id === cat)!;
   return (

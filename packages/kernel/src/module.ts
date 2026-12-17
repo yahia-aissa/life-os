@@ -89,6 +89,11 @@ export interface ModuleStorage {
    * account; still in backups) — e.g. large audio files (ADR-0018).
    */
   deviceOnly?: string[];
+  /**
+   * Fields that never leave the device in a backup file, by local table name
+   * (e.g. `{ settings: ["apiKey"] }`); an import keeps the device's values.
+   */
+  secretFields?: Record<string, string[]>;
 }
 
 export interface AiTool<Input = unknown> {
@@ -131,6 +136,8 @@ export interface EntityProvider {
   plural?: string;
   icon: string;
   get(id: string): Promise<EntityInfo | undefined>;
+  /** Optional: many items in one read (missing ones are left out). Without it, `get` is called per id. */
+  getMany?(ids: string[]): Promise<EntityInfo[]>;
   /** Arabic-normalized search; empty query returns recent items. */
   search(query: string, limit: number): Promise<EntityInfo[]>;
 }
@@ -183,13 +190,17 @@ export interface MetricsProvider {
 
 /**
  * Build a metrics provider from a loader and a pure compute function, so a
- * whole chart's worth of ranges is computed from a single read.
+ * whole chart's worth of ranges is computed from a single read. The loader
+ * gets the span of all asked ranges (it may ignore it and read everything).
  */
-export function metricsProvider<D>(load: () => Promise<D>, compute: (data: D, from: string, to: string) => MetricsReport): MetricsProvider {
+export function metricsProvider<D>(load: (span: { from: string; to: string }) => Promise<D>, compute: (data: D, from: string, to: string) => MetricsReport): MetricsProvider {
   return {
-    report: async (from, to) => compute(await load(), from, to),
+    report: async (from, to) => compute(await load({ from, to }), from, to),
     reportMany: async (ranges) => {
-      const data = await load();
+      if (!ranges.length) return [];
+      // `span` covers every range, so a loader may read only what they need
+      const span = { from: ranges.reduce((m, r) => (r.from < m ? r.from : m), ranges[0]!.from), to: ranges.reduce((m, r) => (r.to > m ? r.to : m), ranges[0]!.to) };
+      const data = await load(span);
       return ranges.map((r) => compute(data, r.from, r.to));
     },
   };
@@ -245,6 +256,8 @@ export interface ModuleContext {
   areaItems(): Promise<AreaItem[]>;
   /** Title, icon and path of any module's entity (same as `kernel.entities.resolve`). */
   resolve(ref: { type: string; id: string }): Promise<EntityInfo | undefined>;
+  /** Many items of one type at once (one read where the provider supports it); missing ones are left out. */
+  resolveMany(type: string, ids: string[]): Promise<EntityInfo[]>;
   /** Raw access to this module's own tables only. */
   table<T>(localName: string): Table<T, string>;
   /** Run another module's public tool (same as `kernel.runTool`). */

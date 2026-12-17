@@ -21,11 +21,28 @@ export interface ImportResult {
   skippedTables: string[];
 }
 
-export async function exportBackup(db: Dexie): Promise<Backup> {
+/**
+ * Fields that never go into a backup file (e.g. an API key typed on this
+ * device), by full table name — see `ModuleStorage.secretFields` and
+ * `kernel.secretFields`. On import, the values already on this device are kept.
+ */
+export interface BackupOptions {
+  secrets?: Record<string, string[]>;
+}
+
+const strip = (row: Record<string, unknown>, fields: string[]) => {
+  const copy = { ...row };
+  for (const f of fields) delete copy[f];
+  return copy;
+};
+
+export async function exportBackup(db: Dexie, options: BackupOptions = {}): Promise<Backup> {
   const tables: Backup["tables"] = {};
   await db.transaction("r", db.tables, async () => {
     for (const table of db.tables) {
-      tables[table.name] = await table.toArray();
+      const rows = (await table.toArray()) as Record<string, unknown>[];
+      const secret = options.secrets?.[table.name];
+      tables[table.name] = secret?.length ? rows.map((r) => strip(r, secret)) : rows;
     }
   });
   return { format: BACKUP_FORMAT, version: BACKUP_VERSION, exportedAt: new Date().toISOString(), tables };
@@ -57,6 +74,7 @@ export async function importBackup(
   db: Dexie,
   backup: Backup,
   mode: "merge" | "replace" = "merge",
+  options: BackupOptions = {},
 ): Promise<ImportResult> {
   const known = new Set(db.tables.map((t) => t.name));
   const result: ImportResult = { written: {}, skippedTables: [] };
@@ -74,7 +92,17 @@ export async function importBackup(
   await db.transaction("rw", targets.map((n) => db.table(n)), async () => {
     for (const name of targets) {
       const table = db.table(name);
-      const rows = backup.tables[name]!.filter((r) => r && typeof r.id === "string");
+      let rows = backup.tables[name]!.filter((r) => r && typeof r.id === "string");
+      // a file never carries secrets: keep the ones already on this device
+      const secret = options.secrets?.[name];
+      if (secret?.length) {
+        const here = await table.bulkGet(rows.map((r) => r.id as string));
+        rows = rows.map((r, i) => {
+          const cur = here[i] as Record<string, unknown> | undefined;
+          const kept = Object.fromEntries(secret.filter((f) => cur && cur[f] !== undefined).map((f) => [f, cur![f]]));
+          return { ...strip(r, secret), ...kept };
+        });
+      }
       if (mode === "replace") {
         await table.clear();
         await table.bulkPut(rows);

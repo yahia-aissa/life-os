@@ -90,7 +90,7 @@ export async function startCloudMirror(kernel: Kernel): Promise<void> {
         /* a half-written table is skipped; the next push repairs it */
       }
     }
-    await importBackup(kernel.db, { format: "life-os-backup", version: 1, exportedAt: m.savedAt, tables }, "merge");
+    await importBackup(kernel.db, { format: "life-os-backup", version: 1, exportedAt: m.savedAt, tables }, "merge", { secrets: kernel.secretFields });
     return true;
   };
 
@@ -100,7 +100,7 @@ export async function startCloudMirror(kernel: Kernel): Promise<void> {
     pushing = true;
     setStatus("saving");
     try {
-      const backup = await exportBackup(kernel.db);
+      const backup = await exportBackup(kernel.db, { secrets: kernel.secretFields });
       const tables: Record<string, number> = {};
       for (const [name, rows] of Object.entries(backup.tables)) {
         if (EXCLUDED.has(name)) continue;

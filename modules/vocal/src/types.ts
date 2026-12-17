@@ -97,6 +97,5 @@ export interface VocalSettings {
 declare module "@life-os/kernel" {
   interface KernelEvents {
     "vocal.session.logged": { sessionId: string; minutes: number; date: string };
-    "calendar.time.tracked": { entryId: string; minutes: number; ref: { type: string; id: string } | null };
   }
 }

@@ -63,3 +63,16 @@ export function createReviewsService(ctx: ModuleContext) {
 }
 
 export type ReviewsService = ReturnType<typeof createReviewsService>;
+
+/** Metrics grouped by their module, in the order modules report them. */
+export function byModule<T extends { moduleId: string }>(metrics: T[]): [string, T[]][] {
+  const groups = new Map<string, T[]>();
+  for (const m of metrics) groups.set(m.moduleId, [...(groups.get(m.moduleId) ?? []), m]);
+  return [...groups];
+}
+/** Up to `n` tiles: first each module's first indicator, then the rest in order — no module is crowded out (AUD-04). */
+export function topMetrics<T extends { id: string; moduleId: string }>(metrics: T[], n: number): T[] {
+  const firsts = byModule(metrics).map(([, list]) => list[0]!);
+  const rest = metrics.filter((m) => !firsts.includes(m));
+  return [...firsts, ...rest].slice(0, n);
+}

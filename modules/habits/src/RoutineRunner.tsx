@@ -2,7 +2,7 @@ import { useKernel, useLiveQuery, AppLink } from "@life-os/kernel/react";
 import { AutoSaveTextarea, Button, Card, CheckboxField, cn, Dialog, Icon, Input, Progress } from "@life-os/ui";
 import { useEffect, useState } from "react";
 import { criterionLabel, logOf, outcome, targetOn, type LogIndex } from "./engine";
-import { useRoutinesData } from "./hooks";
+import { useRoutineService, useRoutinesData } from "./hooks";
 import { availableSteps, currentStep, elapsedMs, progress, stepMs, type FullSession } from "./routine";
 import type { CompleteInput } from "./routineService";
 import { fmtClock, fmtMin, SessionBadge, StepGlyph } from "./routineUi";
@@ -233,7 +233,7 @@ function StepActions({ session, step, habits, idx, now, onDo, onSkip }: { sessio
 
 /** Undoing a step: says what happens to the habit practice and the task, and asks. */
 export function UndoDialog({ session, step, exec, habits, onClose, onError }: { session: FullSession; step: StepSnapshot; exec: StepExecution; habits: Habit[]; onClose: () => void; onError: (m: string) => void }) {
-  const { service } = useRoutinesData();
+  const service = useRoutineService();
   const habit = exec.habit ? habits.find((h) => h.id === exec.habit!.habitId) : undefined;
   const canRevert = !!exec.habit && (exec.habit.created || !!exec.habit.added);
   const [revertHabit, setRevertHabit] = useState(canRevert);
@@ -254,7 +254,7 @@ export function UndoDialog({ session, step, exec, habits, onClose, onError }: { 
 
 /** What a session really was: steps, time, habits and tasks — also used in the history to correct it. */
 export function SessionSummary({ session: s, habits, idx }: { session: FullSession; habits: Habit[]; idx: LogIndex }) {
-  const { service } = useRoutinesData();
+  const service = useRoutineService();
   const [error, setError] = useState("");
   const [undo, setUndo] = useState<{ step: StepSnapshot; exec: StepExecution } | null>(null);
   const p = progress(s);

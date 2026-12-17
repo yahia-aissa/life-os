@@ -2,7 +2,7 @@ import { addDays, formatDay, localDate, startOfWeek, weekdayOf } from "@life-os/
 import { AppLink } from "@life-os/kernel/react";
 import { BarChart, Button, Card, CardHeader, ChoiceChips, cn, Dialog, EmptyState, Icon, LineChart, Select, Stat, SwitchField } from "@life-os/ui";
 import { useState } from "react";
-import { useRoutinesData } from "./hooks";
+import { useRoutineList, useRoutineService, useRoutinesData } from "./hooks";
 import { progress, routineDay, routineOverlaps, routineStats, stepsFor, totalMinutes, variantsOn, weeklySessions, type FullRoutine, type FullSession } from "./routine";
 import { SessionSummary } from "./RoutineRunner";
 import { fmtMin, RoutineIcon, SessionBadge, toHHMM } from "./routineUi";
@@ -37,7 +37,7 @@ export function RecentSessions({ sessions, onRun }: { sessions: FullSession[]; o
 /* --------------------------------- today --------------------------------- */
 /** Routines of a day: start, resume, "not today". Used on this page and on Today. */
 export function TodayRoutines({ onRun, onOpen, compact }: { onRun: (id: string) => void; onOpen: (id: string) => void; compact?: boolean }) {
-  const { data, service } = useRoutinesData();
+  const { data, service } = useRoutineList();
   const [start, setStart] = useState<FullRoutine | null>(null);
   if (!data) return null;
   const today = localDate();
@@ -93,7 +93,7 @@ export function TodayRoutines({ onRun, onOpen, compact }: { onRun: (id: string) 
 
 /** Starting a session: which version (when several apply, the person chooses) and whether to track time. */
 export function StartDialog({ routine, onClose, onStarted }: { routine: FullRoutine; onClose: () => void; onStarted: (sessionId: string) => void }) {
-  const { service } = useRoutinesData();
+  const service = useRoutineService();
   const today = localDate();
   const applying = variantsOn(routine, today);
   const [variantId, setVariantId] = useState<string>(applying.length === 1 ? applying[0]!.id : "");

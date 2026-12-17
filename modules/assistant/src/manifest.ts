@@ -20,6 +20,8 @@ export const assistantModule = defineModule({
       usage: "id, date",
       settings: "id",
     },
+    // the Claude key typed on this device never goes into a backup file (AUD-01)
+    secretFields: { settings: ["apiKey"] },
   },
 
   nav: [{ label: "المساعد الذكي", icon: "sparkles", path: "/assistant", order: 10, group: "system", keywords: ["ذكاء", "مساعد"] }],

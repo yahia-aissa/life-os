@@ -1,7 +1,7 @@
 import { createKernel } from "@life-os/kernel";
 import { describe, expect, it } from "vitest";
 import { reviewsModule } from "./manifest";
-import { createReviewsService, dueReview, periodRange, previousRange } from "./service";
+import { byModule, createReviewsService, dueReview, periodRange, previousRange, topMetrics } from "./service";
 import type { Review } from "./types";
 
 describe("periods", () => {
@@ -38,5 +38,15 @@ describe("reviews service", () => {
     expect(done).toMatchObject({ status: "done", highlights: ["فوز"], answers: { x: "جيد" } });
     expect(events).toEqual(["2026-12-05"]);
     kernel.close();
+  });
+});
+
+describe("review indicators (AUD-04)", () => {
+  it("every module keeps a tile, and all indicators are grouped by module", () => {
+    const m = (id: string, moduleId: string) => ({ id, moduleId });
+    const all = [m("t1", "planning"), m("t2", "planning"), m("c1", "calendar"), m("c2", "calendar"), m("c3", "calendar"), m("c4", "calendar"), m("h1", "habits"), m("h2", "habits"), m("r1", "habits-routines"), m("g1", "goals")];
+    expect(topMetrics(all, 8).map((x) => x.id)).toEqual(["t1", "c1", "h1", "r1", "g1", "t2", "c2", "c3"]);
+    expect(topMetrics(all, 4).map((x) => x.moduleId)).toEqual(["planning", "calendar", "habits", "habits-routines"]);
+    expect(byModule(all).map(([id, list]) => [id, list.length])).toEqual([["planning", 2], ["calendar", 4], ["habits", 2], ["habits-routines", 1], ["goals", 1]]);
   });
 });

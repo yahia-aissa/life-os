@@ -3,7 +3,7 @@ import { AppLink, useKernel, useLiveQuery, usePin } from "@life-os/kernel/react"
 import { Button, Card, CardHeader, cn, Dialog, EntityPicker, Field, Icon, Input, PinToggle, Select, Tabs, Textarea, type PickableItem } from "@life-os/ui";
 import { useState } from "react";
 import { HistoryView, RoutinesAnalytics, StartDialog } from "./RoutineViews";
-import { useRoutinesData } from "./hooks";
+import { useRoutineService, useRoutinesData } from "./hooks";
 import { routineDay, scheduleText, stepsFor, totalMinutes, variantsOn, type FullRoutine } from "./routine";
 import { StepsPreview } from "./RoutineBuilder";
 import { fmtMin, fromHHMM, RoutineIcon, toHHMM, usePeriods } from "./routineUi";
@@ -227,7 +227,7 @@ function AddToCalendar({ routine: r, onClose }: { routine: FullRoutine; onClose:
 
 /** Versions of the routine: a choice and order of its own steps, for chosen days or dates. */
 function VariantsSection({ routine: r }: { routine: FullRoutine }) {
-  const { service } = useRoutinesData();
+  const service = useRoutineService();
   const [edit, setEdit] = useState<RoutineVariant | "new" | null>(null);
   const today = localDate();
   const clashes = Array.from({ length: 60 }, (_, i) => addDays(today, i)).filter((d) => variantsOn(r, d).length > 1);
@@ -257,7 +257,7 @@ function VariantsSection({ routine: r }: { routine: FullRoutine }) {
 }
 
 function VariantDialog({ routine: r, variant, onClose }: { routine: FullRoutine; variant?: RoutineVariant; onClose: () => void }) {
-  const { service } = useRoutinesData();
+  const service = useRoutineService();
   const periods = usePeriods();
   const [v, setV] = useState({ name: variant?.name ?? "النسخة المختصرة", stepIds: variant?.stepIds ?? r.steps.map((s) => s.id), minutes: variant?.minutes ?? {}, weekdays: variant?.weekdays ?? [], from: variant?.from ?? "", to: variant?.to ?? "", periodId: variant?.periodId ?? "" });
   const [error, setError] = useState("");
@@ -313,7 +313,7 @@ function VariantDialog({ routine: r, variant, onClose }: { routine: FullRoutine;
 }
 
 function TemplateDialog({ routine, onClose, onSaved }: { routine: FullRoutine; onClose: () => void; onSaved: () => void }) {
-  const { service } = useRoutinesData();
+  const service = useRoutineService();
   const [name, setName] = useState(routine.name);
   return (
     <Dialog open onClose={onClose} title="حفظ كقالب" footer={<><Button variant="ghost" onClick={onClose}>إلغاء</Button><Button onClick={async () => { await service.routineToTemplate(routine.id, name); onSaved(); onClose(); }}>حفظ</Button></>}>
@@ -325,7 +325,7 @@ function TemplateDialog({ routine, onClose, onSaved }: { routine: FullRoutine; o
 
 /** Review decisions recorded in the routine's history (the review itself lives in «المراجعات»). */
 function ReviewCard({ routine }: { routine: FullRoutine }) {
-  const { service } = useRoutinesData();
+  const service = useRoutineService();
   const [text, setText] = useState("");
   return (
     <Card>

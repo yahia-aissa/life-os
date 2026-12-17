@@ -37,12 +37,8 @@ export function useGoalLinks(goalId: string | null) {
     if (!goalId) return null;
     const ref = { type: GOAL_ENTITY, id: goalId };
     const projects = (await service.projects.list((p) => p.goalId === goalId)).sort((a, b) => a.order - b.order);
-    const projectViews: ProjectView[] = [];
-    for (const p of projects) {
-      const links = await kernel.links.to({ type: PROJECT_ENTITY, id: p.id }, "belongs");
-      const tasks = (await Promise.all(links.map((l) => kernel.entities.resolve({ type: l.sourceType, id: l.sourceId })))).filter((x): x is EntityInfo => !!x);
-      projectViews.push({ project: p, tasks, progress: projectProgress(p, tasks) });
-    }
+    const members = await service.projectTasks(projects);
+    const projectViews: ProjectView[] = projects.map((p) => { const tasks = members.get(p.id) ?? []; return { project: p, tasks, progress: projectProgress(p, tasks) }; });
     const resolveAll = async (links: { id: string; sourceType: string; sourceId: string; targetType: string; targetId: string }[], side: "source" | "target") =>
       (
         await Promise.all(
@@ -107,12 +103,8 @@ export function useProjects() {
   const kernel = useKernel();
   return useLiveQuery(async () => {
     const projects = (await service.projects.list()).sort((a, b) => a.order - b.order || a.createdAt.localeCompare(b.createdAt));
-    const out: ProjectView[] = [];
-    for (const p of projects) {
-      const links = await kernel.links.to({ type: PROJECT_ENTITY, id: p.id }, "belongs");
-      const tasks = (await Promise.all(links.map((l) => kernel.entities.resolve({ type: l.sourceType, id: l.sourceId })))).filter((x): x is EntityInfo => !!x);
-      out.push({ project: p, tasks, progress: projectProgress(p, tasks) });
-    }
-    return out;
+    // one batched read for all projects (AUD-05), the same function goals use
+    const members = await service.projectTasks(projects);
+    return projects.map((p): ProjectView => { const tasks = members.get(p.id) ?? []; return { project: p, tasks, progress: projectProgress(p, tasks) }; });
   }, [service, kernel]);
 }

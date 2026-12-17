@@ -1,4 +1,4 @@
-import { localDate, nowIso, uuidv7, type AreaItem, type BaseEntity, type ModuleContext } from "@life-os/kernel";
+import { localDate, nowIso, uuidv7, type AreaItem, type BaseEntity, type EntityInfo, type ModuleContext } from "@life-os/kernel";
 import { createEngine, projectProgress, wouldCycle, type Engine, type LinkedWork } from "./engine";
 import { calendarPeriod, isCalendarPeriod, levelPeriodKind, resolvePeriod } from "./periods";
 import {
@@ -141,28 +141,56 @@ export function createGoalsService(ctx: ModuleContext) {
     await changes.create({ goalId, at: nowIso(), field, from, to, note });
   }
 
-  /** Linked execution per goal, read from the modules that own it (single source of truth). */
+  /**
+   * The items that belong to each project (tasks…), read in one batch: one
+   * links query and one read per item type. Used by goals and the projects page.
+   */
+  async function projectTasks(list: Project[]): Promise<Map<string, EntityInfo[]>> {
+    const links = await ctx.links.toMany(list.map((p) => ({ type: PROJECT_ENTITY, id: p.id })), "belongs");
+    const byType = new Map<string, string[]>();
+    for (const l of links) byType.set(l.sourceType, [...(byType.get(l.sourceType) ?? []), l.sourceId]);
+    const info = new Map<string, EntityInfo>();
+    for (const [type, ids] of byType) for (const e of await ctx.resolveMany(type, ids)) info.set(`${type}:${e.id}`, e);
+    const out = new Map<string, EntityInfo[]>();
+    for (const l of links) {
+      const e = info.get(`${l.sourceType}:${l.sourceId}`);
+      if (e) out.set(l.targetId, [...(out.get(l.targetId) ?? []), e]);
+    }
+    return out;
+  }
+
+  /**
+   * Linked execution per goal, read from the modules that own it (single source of truth).
+   * A task that belongs to one of the goal's projects counts inside that project only,
+   * even when it is also linked to the goal directly (AUD-02). Reads run in parallel (AUD-05).
+   */
   async function linkedWork(): Promise<Map<string, LinkedWork>> {
     const out = new Map<string, LinkedWork>();
+    const inProjects = new Map<string, Set<string>>(); // goal id → task ids counted through its projects
     const get = (id: string) => {
       let w = out.get(id);
       if (!w) out.set(id, (w = { projects: [], tasks: [], habits: 0 }));
       return w;
     };
-    for (const p of await projects.list()) {
-      if (!p.goalId) continue;
-      const links = await ctx.links.to({ type: PROJECT_ENTITY, id: p.id }, "belongs");
-      const tasks = (await Promise.all(links.map((l) => ctx.resolve({ type: l.sourceType, id: l.sourceId })))).filter((t) => !!t);
-      get(p.goalId).projects.push({ title: p.title, progress: projectProgress(p, tasks), done: p.status === "done" });
+    // links and tasks are read in a few batched reads, not one read per item (AUD-05)
+    const withGoal = (await projects.list()).filter((p) => p.goalId);
+    const members = await projectTasks(withGoal);
+    const goalRows = await goalsRepo.list();
+    const toGoals = await ctx.links.toMany(goalRows.map((g) => ({ type: GOAL_ENTITY, id: g.id })));
+    const taskInfo = new Map((await ctx.resolveMany("task", toGoals.filter((l) => l.sourceType === "task").map((l) => l.sourceId))).map((t) => [t.id, t]));
+    for (const p of withGoal) {
+      const tasks = members.get(p.id) ?? [];
+      get(p.goalId!).projects.push({ title: p.title, progress: projectProgress(p, tasks), done: p.status === "done" });
+      const set = inProjects.get(p.goalId!) ?? new Set<string>();
+      for (const t of tasks) set.add(t.id);
+      inProjects.set(p.goalId!, set);
     }
-    for (const g of await goalsRepo.list()) {
-      const links = await ctx.links.to({ type: GOAL_ENTITY, id: g.id });
-      for (const l of links) {
-        if (l.sourceType === "task") {
-          const t = await ctx.resolve({ type: "task", id: l.sourceId });
-          if (t) get(g.id).tasks.push({ title: t.title, done: !!t.done });
-        } else if (l.sourceType === "habit" || l.sourceType === "routine") get(g.id).habits++;
-      }
+    for (const l of toGoals) {
+      if (l.sourceType === "task") {
+        if (inProjects.get(l.targetId)?.has(l.sourceId)) continue;
+        const t = taskInfo.get(l.sourceId);
+        if (t) get(l.targetId).tasks.push({ title: t.title, done: !!t.done });
+      } else if (l.sourceType === "habit" || l.sourceType === "routine") get(l.targetId).habits++;
     }
     return out;
   }
@@ -224,7 +252,7 @@ export function createGoalsService(ctx: ModuleContext) {
 
   const service = {
     goals: goalsRepo, projects, periods, focus: focusRepo, progressLog, changes, reviews,
-    listGoals, getGoal, loadEngine, linkedWork,
+    listGoals, getGoal, loadEngine, linkedWork, projectTasks,
 
     /* ---------------------------- create & edit ---------------------------- */
     async saveGoal(input: GoalInput): Promise<Goal> {

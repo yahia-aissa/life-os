@@ -54,11 +54,12 @@ describe("S1 — vision to execution", () => {
     ({ engine, goals: all } = await goals.loadEngine());
     expect(engine.progress(all.find((g) => g.id === child.id)!).value).toBe(50);
     expect(engine.progress(all.find((g) => g.id === parent.id)!).value).toBe(50);
-    // FINDING CHECK: the same task also linked directly to the goal
+    // AUD-02 (fixed): the same task also linked directly to the goal is not counted twice
     await kernel.links.link({ type: "task", id: t1.id }, { type: "goal", id: child.id }, "serves");
     ({ engine, goals: all } = await goals.loadEngine());
     const r = engine.progress(all.find((g) => g.id === child.id)!);
-    console.log("[S1] task in project + linked to goal → parts:", JSON.stringify(r.parts), "value:", r.value, "| vision_link:", JSON.stringify(vision).slice(0, 120));
+    expect(r.value).toBe(50);
+    void vision;
   });
 });
 
@@ -84,7 +85,7 @@ describe("S2 — habits", () => {
 describe("S3 — projects and tasks", () => {
   it("workspace, project with area and phases", async () => {
     const { kernel, goals } = await boot();
-    const tools = kernel.tools().map((t) => t.name);
+    const tools = kernel.aiTools().map((t) => t.name);
     const project = await goals.saveProject({ goalId: null, title: "مشروع مستقل" });
     console.log("[S3] workspace tools:", tools.filter((n) => /workspace|responsib/.test(n)), "| project fields:", Object.keys(project).join(","));
     expect(Object.keys(project)).not.toContain("areaId"); // gap: area only through links

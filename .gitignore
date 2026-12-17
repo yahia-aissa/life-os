@@ -10,3 +10,4 @@ dist-pwa
 
 # generated from apps/web/icons/*.b64 by `pnpm icons`
 apps/web/public/icons/
+e2e/.out/

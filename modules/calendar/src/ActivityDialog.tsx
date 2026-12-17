@@ -1,6 +1,6 @@
-import { addDays, formatTime, WEEKDAY_NAMES } from "@life-os/kernel";
+import { addDays, formatTime, localDate, WEEKDAY_NAMES } from "@life-os/kernel";
 import { AppLink, AreaOptions, useKernel, useLiveQuery } from "@life-os/kernel/react";
-import { Button, ChoiceChips, cn, Dialog, EntityPicker, Field, Icon, Input, Select, Switch, Textarea, type PickableItem } from "@life-os/ui";
+import { Button, ChoiceChips, cn, Dialog, EntityPicker, Field, Icon, Input, Select, SwitchField, Textarea, type PickableItem } from "@life-os/ui";
 import { useState } from "react";
 import { useCalendarService, useSettings } from "./hooks";
 import { DAY, findConflicts, freeSlots, hm, parseTime, toTimeInput } from "./schedule";
@@ -49,7 +49,7 @@ export function ActivityDialog({ occurrence, draft: initial, onClose }: { occurr
   const [d, setD] = useState<ActivityDraft>(() =>
     occurrence && e
       ? { title: occurrence.title, date: occurrence.date, start: occurrence.start, end: occurrence.end, kind: e.kind, category: e.category, flex: e.flex, ref: e.ref, areaId: e.areaId, rule: e.rule, buffer: e.buffer, allowOverlap: e.allowOverlap, notes: e.notes }
-      : initial ?? newDraft(new Date().toISOString().slice(0, 10), 540),
+      : initial ?? newDraft(localDate(), 540),
   );
   const [more, setMore] = useState(!!occurrence && (e!.rule.freq !== "none" || !!e!.notes));
   const [picking, setPicking] = useState(false);
@@ -169,7 +169,7 @@ export function ActivityDialog({ occurrence, draft: initial, onClose }: { occurr
           </>
         )}
       </div>
-      {d.kind === "event" && <Switch checked={d.start === null} onChange={(v) => set(v ? { start: null, end: null } : { start: 540, end: 600 })} label="طوال اليوم" />}
+      {d.kind === "event" && <SwitchField checked={d.start === null} onChange={(v) => set(v ? { start: null, end: null } : { start: 540, end: 600 })} label="طوال اليوم" />}
 
       {conflicts.length > 0 && (
         <div role="alert" className="space-y-2 rounded-2xl border border-warn/40 bg-warn/10 p-3 text-sm">
@@ -210,7 +210,7 @@ export function ActivityDialog({ occurrence, draft: initial, onClose }: { occurr
           <RecurrenceEditor rule={d.rule} date={d.date} weekdays={weekdays} onChange={(rule) => set({ rule })} />
           <div className="grid gap-3 sm:grid-cols-2">
             <Field label="وقت انتقالي بعده (دقائق)"><Input type="number" min={0} max={120} value={d.buffer} onChange={(x) => set({ buffer: Math.max(0, Number(x.target.value) || 0) })} /></Field>
-            <div className="pt-6"><Switch checked={d.allowOverlap} onChange={(allowOverlap) => set({ allowOverlap })} label="يمكن أن يتزامن مع غيره" /></div>
+            <div className="pt-6"><SwitchField checked={d.allowOverlap} onChange={(allowOverlap) => set({ allowOverlap })} label="يمكن أن يتزامن مع غيره" /></div>
           </div>
           <Field label="ملاحظات"><Textarea rows={2} value={d.notes} onChange={(x) => set({ notes: x.target.value })} /></Field>
         </div>

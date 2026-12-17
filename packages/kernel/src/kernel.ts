@@ -44,6 +44,8 @@ export interface Kernel {
   /** The person's life areas (built-in + their own), see ADR-0007. */
   readonly areas: AreasApi;
   readonly db: Dexie;
+  /** Secret fields by full table name, for exportBackup/importBackup (never in a file). */
+  readonly secretFields: Record<string, string[]>;
   /** The navigation registry: every page, grouped and ordered (navigation.ts). */
   readonly nav: readonly NavEntry[];
   /** Quick actions of all modules, for the command palette. */
@@ -71,6 +73,7 @@ export interface Kernel {
   readonly entities: {
     providers(): (EntityProvider & { moduleId: string })[];
     resolve(ref: { type: string; id: string }): Promise<EntityInfo | undefined>;
+    resolveMany(type: string, ids: string[]): Promise<EntityInfo[]>;
     search(query: string, limit?: number): Promise<EntityInfo[]>;
   };
   /**
@@ -172,6 +175,7 @@ export async function createKernel(options: KernelOptions): Promise<Kernel> {
     throw new Error("kernel not ready");
   };
   let resolveImpl: (ref: { type: string; id: string }) => Promise<EntityInfo | undefined> = async () => undefined;
+  let resolveManyImpl: (type: string, ids: string[]) => Promise<EntityInfo[]> = async () => [];
   for (const m of modules) {
     const own = new Set(Object.keys(m.storage?.tables ?? {}));
     const table = <T,>(local: string) => {
@@ -187,6 +191,7 @@ export async function createKernel(options: KernelOptions): Promise<Kernel> {
       areas,
       areaItems: () => areaItemsImpl(),
       resolve: (ref) => resolveImpl(ref),
+      resolveMany: (type, ids) => resolveManyImpl(type, ids),
       table,
       runTool: <T,>(name: string, input: unknown) => runToolImpl(name, input) as Promise<T>,
       repository: <T extends BaseEntity>(local: string, entityType: string) =>
@@ -224,12 +229,15 @@ export async function createKernel(options: KernelOptions): Promise<Kernel> {
   const withId = <T,>(m: ModuleManifest, items: T[] | undefined) =>
     (items ?? []).map((item) => ({ ...item, moduleId: m.id }));
 
+  const secretFields: Record<string, string[]> = {};
+  for (const m of modules) for (const [local, fields] of Object.entries(m.storage?.secretFields ?? {})) secretFields[tableName(m.id, local)] = fields;
   const kernel: Kernel = {
     modules,
     events,
     links,
     areas,
     db,
+    secretFields,
     nav,
     commands: () => modules.flatMap((m) => withId(m, m.commands?.(contexts.get(m.id)!))),
     pins: createPinsApi(db.table<Pin, string>(PINS_TABLE)),
@@ -304,6 +312,13 @@ export async function createKernel(options: KernelOptions): Promise<Kernel> {
     entities: {
       providers: () => providers,
       resolve: async (ref) => providerByType.get(ref.type)?.get(ref.id),
+      async resolveMany(type, ids) {
+        const p = providerByType.get(type);
+        const unique = [...new Set(ids)];
+        if (!p || !unique.length) return [];
+        if (p.getMany) return p.getMany(unique);
+        return (await Promise.all(unique.map((id) => p.get(id)))).filter((x): x is EntityInfo => !!x);
+      },
       async search(query, limit = 20) {
         const results = await Promise.all(
           providers.map((p) => p.search(query, limit).catch((error) => {
@@ -360,5 +375,6 @@ export async function createKernel(options: KernelOptions): Promise<Kernel> {
   runToolImpl = (name, input) => kernel.runTool(name, input);
   areaItemsImpl = () => kernel.areaItems();
   resolveImpl = (ref) => kernel.entities.resolve(ref);
+  resolveManyImpl = (type, ids) => kernel.entities.resolveMany(type, ids);
   return kernel;
 }

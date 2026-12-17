@@ -4,7 +4,7 @@ import { Badge, Button, Card, CardHeader, cn, Dialog, EntityPicker, Field, Icon,
 import { useState } from "react";
 import { bestStreak, criterionLabel, dayInfo, planSuggestion, scheduleLabel, seasonOverlaps, stackChain, stats, streak, targetOn } from "./engine";
 import { HabitDialog } from "./HabitDialog";
-import { useHabitsData } from "./hooks";
+import { useHabitsData, useHabitsService } from "./hooks";
 import { HABIT_ENTITY, LOG_STATUS_LABEL, MEASURE_LABEL, type Habit, type HabitPlan, type LogStatus, type SeasonOverride } from "./types";
 import { dayLabel, Group, HabitIcon, Heatmap, LogControl, QuotaLine, STATE_LABEL, StateDot, StatusBadge } from "./ui";
 
@@ -250,7 +250,7 @@ export function HabitDetail({ habitId, onBack }: { habitId: string; onBack: () =
 
 /** Explicit day statuses (rest, skipped, missed, postponed) and clearing a record. */
 function MarkMenu({ habitId, date, today, onDone }: { habitId: string; date: string; today: string; onDone: (m: string) => void }) {
-  const { service } = useHabitsData();
+  const service = useHabitsService();
   const set = async (status: LogStatus | "clear" | "postpone") => {
     if (status === "clear") await service.clear(habitId, date);
     else if (status === "postpone") await service.postpone(habitId, date, addDays(date, 1));
@@ -270,7 +270,7 @@ function MarkMenu({ habitId, date, today, onDone }: { habitId: string; date: str
 }
 
 function PauseDialog({ habit, onClose }: { habit: Habit; onClose: () => void }) {
-  const { service } = useHabitsData();
+  const service = useHabitsService();
   const [from, setFrom] = useState(localDate());
   const [to, setTo] = useState("");
   const [reason, setReason] = useState("");
@@ -292,7 +292,7 @@ function PauseDialog({ habit, onClose }: { habit: Habit; onClose: () => void }) 
 }
 
 function SeasonDialog({ habit, season, onClose }: { habit: Habit; season: SeasonOverride | null; onClose: () => void }) {
-  const { service } = useHabitsData();
+  const service = useHabitsService();
   const kernel = useKernel();
   const periods = useLiveQuery(async () => (await kernel.runTool<{ seasons: PeriodInfo[] }>("goals_periods", {}).catch(() => ({ seasons: [] }))).seasons, [kernel]);
   const [s, setS] = useState({ periodId: season?.periodId ?? "", label: season?.label ?? "", from: season?.from ?? localDate(), to: season?.to ?? addDays(localDate(), 29), target: season?.target ?? (habit.measure === "binary" ? null : targetOn(habit, localDate())), quota: season?.schedule?.kind === "quota" ? season.schedule.times : 0, rank: season?.rank ?? 1 });
@@ -327,7 +327,7 @@ function SeasonDialog({ habit, season, onClose }: { habit: Habit; season: Season
 }
 
 function PlanDialog({ habit, onClose }: { habit: Habit; onClose: () => void }) {
-  const { service } = useHabitsData();
+  const service = useHabitsService();
   const [p, setP] = useState<HabitPlan>(habit.plan ?? { current: "", goal: "", minimum: null, stages: [{ id: "", target: targetOn(habit, localDate()), weeks: 2, criterion: "" }], stage: -1, stageSince: null, aids: "", reviewOn: null, paused: false });
   const [error, setError] = useState("");
   return (
@@ -362,7 +362,7 @@ function PlanDialog({ habit, onClose }: { habit: Habit; onClose: () => void }) {
 }
 
 function TemplateDialog({ habit, onClose }: { habit: Habit; onClose: () => void }) {
-  const { service } = useHabitsData();
+  const service = useHabitsService();
   const [cat, setCat] = useState("self");
   const [done, setDone] = useState(false);
   return (

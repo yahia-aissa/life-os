@@ -2,7 +2,7 @@ import { addDays, formatDay, localDate, type Metric } from "@life-os/kernel";
 import { useKernel, useLiveQuery, useModuleContext } from "@life-os/kernel/react";
 import { Badge, Button, Card, cn, EmptyState, Icon, Input, PageHeader, Signed, Stat, Textarea } from "@life-os/ui";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { createReviewsService, delta, dueReview, periodRange, previousRange } from "./service";
+import { byModule, createReviewsService, delta, dueReview, periodRange, previousRange, topMetrics } from "./service";
 import { CORE_QUESTIONS, MODULE_ID, PERIOD_LABEL, type Period, type Review } from "./types";
 
 const STEPS = ["نظرة عامة", "الإنجازات", "التأمل", "الفترة القادمة"];
@@ -110,6 +110,7 @@ function ReviewWizard({ review, onClose }: { review: Review; onClose: () => void
     const [cur, before] = await Promise.all([kernel.metrics(review.start, review.end), kernel.metrics(prev.start, prev.end)]);
     return { cur, before };
   }, [kernel, review.start, review.end]);
+  const known = (stats?.cur.metrics ?? []).filter((m) => m.value !== null);
   const questions = [
     ...CORE_QUESTIONS.filter((q) => q.periods.includes(review.period)),
     ...kernel.reviewQuestions.filter((q) => (q.periods as string[]).includes(review.period)),
@@ -176,8 +177,9 @@ function ReviewWizard({ review, onClose }: { review: Review; onClose: () => void
         </ol>
       )}
 
+      {/* every module keeps a tile: its first indicator; all of them are listed below, by module (AUD-04) */}
       <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        {(stats?.cur.metrics ?? []).filter((m) => m.value !== null).slice(0, step === 0 || step === 4 ? 8 : 4).map((m) => {
+        {topMetrics(known, step === 0 || step === 4 ? 8 : 4).map((m) => {
           const d = delta(m, stats?.before.metrics.find((x) => x.id === m.id));
           const good = d !== null && (m.higherIsBetter === false ? d < 0 : d > 0);
           return (
@@ -191,6 +193,22 @@ function ReviewWizard({ review, onClose }: { review: Review; onClose: () => void
           );
         })}
       </div>
+      {(step === 0 || step === 4) && known.length > 0 && (
+        <details className="mb-4 rounded-2xl border border-line px-4 py-3">
+          <summary className="cursor-pointer text-sm font-semibold">كل المؤشرات ({known.length})</summary>
+          <div className="mt-3 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {byModule(known).map(([moduleId, list]) => (
+              <div key={moduleId}>
+                <p className="mb-1 text-xs font-semibold text-muted">{kernel.modules.find((x) => x.id === moduleId)?.name ?? moduleId}</p>
+                <ul className="space-y-1 text-sm">{list.map((m) => {
+                  const d = delta(m, stats?.before.metrics.find((x) => x.id === m.id));
+                  return <li key={m.id} className="flex justify-between gap-2"><span className="text-muted">{m.label}</span><span className="tabular-nums">{formatMetric(m)}{d !== null && Math.abs(d) >= 0.5 ? <span className="ms-1 text-[11px] text-muted">(<Signed value={d} digits={m.format === "score" || m.format === "hours" ? 1 : 0} />)</span> : null}</span></li>;
+                })}</ul>
+              </div>
+            ))}
+          </div>
+        </details>
+      )}
 
       <div className="grid gap-4 lg:grid-cols-3">
         <div className="space-y-4 lg:col-span-2">

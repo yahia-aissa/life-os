@@ -9,7 +9,8 @@
     "typecheck": "pnpm -r typecheck",
     "test": "vitest run",
     "check:boundaries": "depcruise packages modules apps/web/src --config .dependency-cruiser.cjs",
-    "verify": "pnpm typecheck && pnpm check:boundaries && pnpm test && pnpm build"
+    "verify": "pnpm typecheck && pnpm check:boundaries && pnpm test && pnpm build",
+    "e2e": "node e2e/run.cjs"
   },
   "devDependencies": {
     "dependency-cruiser": "^16.10.0",

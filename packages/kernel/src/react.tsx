@@ -1,10 +1,43 @@
 import { createContext, useCallback, useContext, useSyncExternalStore, type AnchorHTMLAttributes, type MouseEvent, type ReactNode } from "react";
+import { liveQuery } from "dexie";
 import { useLiveQuery } from "dexie-react-hooks";
 import { areaTree, DEFAULT_AREAS, mergeAreas, type LifeArea } from "./areas";
 import type { Kernel } from "./kernel";
 import type { ModuleContext } from "./module";
 
 export { useLiveQuery };
+
+type SharedEntry = { value: unknown; listeners: Set<() => void>; stop?: () => void };
+const sharedQueries = new WeakMap<object, Map<string, SharedEntry>>();
+
+/**
+ * One live query shared by every component that asks for the same `owner` +
+ * `key` (e.g. a module service and "habits"): read once per change instead
+ * of once per component (AUD-03). The query must not depend on props —
+ * derive per-component values from the result.
+ */
+export function useSharedLiveQuery<T>(owner: object, key: string, querier: () => Promise<T>): T | undefined {
+  const subscribe = useCallback((listener: () => void) => {
+    let byKey = sharedQueries.get(owner);
+    if (!byKey) sharedQueries.set(owner, (byKey = new Map()));
+    let entry = byKey.get(key);
+    if (!entry) byKey.set(key, (entry = { value: undefined, listeners: new Set() }));
+    const e = entry;
+    e.listeners.add(listener);
+    if (!e.stop) {
+      const sub = liveQuery(querier).subscribe({
+        next: (v) => { e.value = v; e.listeners.forEach((l) => l()); },
+        error: (err) => console.error(`[shared query] ${key}`, err),
+      });
+      e.stop = () => sub.unsubscribe();
+    }
+    return () => {
+      e.listeners.delete(listener);
+      if (!e.listeners.size) { e.stop?.(); byKey!.delete(key); }
+    };
+  }, [owner, key]); // eslint-disable-line react-hooks/exhaustive-deps
+  return useSyncExternalStore(subscribe, () => sharedQueries.get(owner)?.get(key)?.value as T | undefined);
+}
 
 /**
  * Router-agnostic navigation. Modules never touch `window.location`: the app

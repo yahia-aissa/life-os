@@ -247,6 +247,10 @@ describe("goals service", () => {
     const { engine, goals } = await s.loadEngine();
     // project 50% + direct task 100% → 75%, not 3 tasks averaged
     expect(engine.progress(goals.find((x) => x.id === goal.id)!).value).toBe(75);
+    // AUD-02: a project task also linked to the goal directly still counts inside its project only
+    await kernel.links.link({ type: "task", id: "pb" }, { type: "goal", id: goal.id }, "serves");
+    const again = await s.loadEngine();
+    expect(again.engine.progress(again.goals.find((x) => x.id === goal.id)!).value).toBe(75);
   });
 
   it("seasons, focus lists and moving goals between periods with their history", async () => {

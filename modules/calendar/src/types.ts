@@ -230,6 +230,5 @@ export interface CalendarSettings extends BaseEntity {
 declare module "@life-os/kernel" {
   interface KernelEvents {
     "calendar.event.saved": { eventId: string; title: string; date: string };
-    "calendar.time.tracked": { entryId: string; minutes: number; ref: Ref | null };
   }
 }

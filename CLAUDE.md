@@ -54,7 +54,12 @@ docs/             ARCHITECTURE.md, NAVIGATION.md, adr/, specs/
 13. **Navigation is declared, not hand-written.** Pages come from `manifest.nav` (`group`, `children` = tabs as
     `?tab=` links, `match` for old paths). The sidebar, phone menu, Ctrl+K and shortcuts read `kernel.nav` —
     never add a page to `Shell.tsx`/`CommandPalette.tsx` directly. Don't list unimplemented features. (ADR-0010)
-14. **Protect user data.** No hard deletes, no id changes, no destructive migrations without approval; old rows
+14. **Read in batches, share heavy queries.** Never one database read per item in a loop: use `links.toMany`,
+    `ctx.resolveMany` (providers add `getMany`), and read history by date range (index) when a day or a week is enough.
+    Data many components need on one screen goes through `useSharedLiveQuery` (one query, one index), and a
+    component that only needs the service takes the service, not the data hook. Secrets (API keys) are
+    `storage.secretFields`: never in a backup file.
+15. **Protect user data.** No hard deletes, no id changes, no destructive migrations without approval; old rows
     are normalized on read (see `modules/goals/src/service.ts` `normalizeGoal`). Backups must keep working:
     every new table is a `storage.tables` entry (or a documented kernel table). No fake data or numbers, no
     buttons that do nothing.
