@@ -1,10 +1,11 @@
 import { localDate } from "@life-os/kernel";
-import { useKernel, useLiveQuery, useModuleContext, useQueryParam } from "@life-os/kernel/react";
+import { useKernel, useLiveQuery, useModuleContext, useNavigateTo, useQueryParam } from "@life-os/kernel/react";
 import { Badge, Button, Card, CardHeader, ChoiceChips, cn, Dialog, EmptyState, Field, Icon, Input, PageHeader, Progress, Ring, Tabs, Textarea } from "@life-os/ui";
 import { useMemo, useState } from "react";
 import { Library } from "./Library";
-import { booksFinishedIn, coverHue, createLearningService, minutesIn, readingPace } from "./service";
-import { KIND_LABEL, MODULE_ID, RESOURCE_ENTITY, type Resource, type ResourceKind, type Skill } from "./types";
+import { MasteryBar, Skills } from "./Skills";
+import { booksFinishedIn, coverHue, createLearningService, minutesIn, normalizeSkill, readingPace, roadmapProgress } from "./service";
+import { KIND_LABEL, MASTERY_LABEL, MODULE_ID, RESOURCE_ENTITY, type Resource, type ResourceKind } from "./types";
 
 type View = "all" | "books" | "courses" | "skills";
 
@@ -36,9 +37,9 @@ export function LearningPage() {
   const [tabParam, setTabParam] = useQueryParam("tab");
   const view: View = (["books", "courses", "skills"] as const).find((v) => v === tabParam) ?? "all";
   const setView = (v: View) => setTabParam(v === "all" ? null : v);
+  const navigate = useNavigateTo();
   const [adding, setAdding] = useState(false);
   const [logging, setLogging] = useState<Resource | null>(null);
-  const [skillEdit, setSkillEdit] = useState<Skill | "new" | null>(null);
   const [quoteFor, setQuoteFor] = useState<Resource | null>(null);
   if (!data) return null;
 
@@ -50,8 +51,16 @@ export function LearningPage() {
   const active = data.resources.filter((r) => r.status === "active" && kinds(r));
   const want = data.resources.filter((r) => r.status === "want" && kinds(r));
   const done = data.resources.filter((r) => r.status === "done" && kinds(r)).sort((a, b) => (b.finishedAt ?? "").localeCompare(a.finishedAt ?? ""));
+  const skills = data.skills.map(normalizeSkill);
   const weekMinutes = minutesIn(data.sessions, (() => { const d = new Date(); d.setDate(d.getDate() - 6); return localDate(d); })(), today);
-  const showSkills = view === "all" || view === "skills";
+  if (view === "skills") {
+    return (
+      <div className="mx-auto max-w-6xl">
+        <PageHeader title="المهارات" subtitle="ما تتعلمه، مستواك ومسارك ومواردك وتطبيقك العملي." action={<Tabs value={view} onChange={setView} items={[{ value: "all", label: "الكل" }, { value: "books", label: "الكتب" }, { value: "courses", label: "الدورات وغيرها" }, { value: "skills", label: "المهارات" }]} />} />
+        <Skills />
+      </div>
+    );
+  }
   if (view === "books") {
     return (
       <div className="mx-auto max-w-6xl">
@@ -60,7 +69,7 @@ export function LearningPage() {
       </div>
     );
   }
-  const showResources = view !== "skills";
+  const showResources = true;
 
   return (
     <div className="mx-auto max-w-6xl">
@@ -70,7 +79,7 @@ export function LearningPage() {
         action={
           <div className="flex flex-wrap gap-2">
             <Tabs value={view} onChange={setView} items={[{ value: "all", label: "الكل" }, { value: "books", label: "الكتب" }, { value: "courses", label: "الدورات وغيرها" }, { value: "skills", label: "المهارات" }]} />
-            <Button onClick={() => (view === "skills" ? setSkillEdit("new") : setAdding(true))}><Icon name="plus" className="size-4" />إضافة</Button>
+            <Button onClick={() => setAdding(true)}><Icon name="plus" className="size-4" />إضافة</Button>
           </div>
         }
       />
@@ -130,28 +139,25 @@ export function LearningPage() {
           </Card>
         )}
 
-        {showSkills && (
-          <Card className={cn(view === "skills" ? "lg:col-span-3" : "lg:col-span-2")}>
-            <CardHeader title="المهارات" icon="growth" action={<Button size="sm" variant="ghost" onClick={() => setSkillEdit("new")}><Icon name="plus" className="size-3.5" />مهارة</Button>} />
-            {data.skills.length === 0 ? (
-              <p className="text-sm text-muted">ما المهارات التي تطوّرها؟ لغة، برمجة، تصميم… سجّل وقت التدريب وتابع مستواك.</p>
+        {view === "all" && (
+          <Card className="lg:col-span-2">
+            <CardHeader title="المهارات" icon="growth" action={<Button size="sm" variant="ghost" onClick={() => setView("skills")}>كل المهارات</Button>} />
+            {skills.length === 0 ? (
+              <p className="text-sm text-muted">ما المهارات التي تطوّرها؟ لغة، برمجة، تصميم… <button type="button" className="text-accent hover:underline" onClick={() => setView("skills")}>أضف مهارة</button> وحدد مستواك ومسار تعلمها.</p>
             ) : (
               <ul className="divide-y divide-line/60">
-                {data.skills.map((s) => {
-                  const hours = Math.round(minutesIn(data.sessions, "0000-01-01", "9999-12-31", (x) => x.skillId === s.id) / 6) / 10;
+                {skills.filter((s) => s.status === "active").slice(0, 6).map((s) => {
+                  const r = roadmapProgress(s);
                   return (
                     <li key={s.id} className="flex flex-wrap items-center gap-3 py-3">
-                      <button type="button" onClick={() => setSkillEdit(s)} className="min-w-40 flex-1 text-start text-sm font-medium hover:text-accent">{s.name}</button>
-                      <div className="flex gap-1" aria-label={`المستوى ${s.level} من 5`}>
-                        {[1, 2, 3, 4, 5].map((n) => <span key={n} className={cn("h-2 w-5 rounded-full", n <= s.level ? "bg-accent" : "bg-surface-2")} />)}
-                      </div>
-                      {(s.fromLabel || s.toLabel) && <span className="text-xs text-muted">{s.fromLabel} ← {s.toLabel}</span>}
-                      <span className="w-16 text-xs text-muted">{hours} ساعة</span>
-                      {s.nextStep && <Badge>{s.nextStep}</Badge>}
-                      <Button size="sm" variant="ghost" onClick={() => service.logSkillSession(s, 30)}><Icon name="plus" className="size-3.5" />30 د</Button>
+                      <button type="button" onClick={() => navigate(`/learning?tab=skills&skill=${s.id}`)} className="min-w-40 flex-1 text-start text-sm font-medium hover:text-accent">{s.name}</button>
+                      <span className="w-28"><MasteryBar current={s.current} target={s.target} /></span>
+                      <span className="text-xs text-muted">{MASTERY_LABEL[s.current]}{s.target ? ` ← ${MASTERY_LABEL[s.target]}` : ""}</span>
+                      {r.percent !== null && <Badge>المسار {r.percent}%</Badge>}
                     </li>
                   );
                 })}
+                {!skills.some((s) => s.status === "active") && <li className="py-3 text-xs text-muted">لا مهارة قيد التعلم الآن.</li>}
               </ul>
             )}
           </Card>
@@ -190,7 +196,6 @@ export function LearningPage() {
 
       {adding && <AddResourceDialog onClose={() => setAdding(false)} />}
       {logging && <SessionDialog r={logging} onClose={() => setLogging(null)} />}
-      {skillEdit && <SkillDialog skill={skillEdit === "new" ? undefined : skillEdit} onClose={() => setSkillEdit(null)} />}
       {quoteFor && <QuoteDialog r={quoteFor} onClose={() => setQuoteFor(null)} />}
     </div>
   );
@@ -248,26 +253,6 @@ function SessionDialog({ r, onClose }: { r: Resource; onClose: () => void }) {
         <Input type="number" min={r.progress} max={r.total} value={reached} onChange={(e) => setReached(Number(e.target.value))} />
       </Field>
       {reached >= r.total && <p className="rounded-xl bg-accent/10 p-3 text-sm text-accent">سيُسجّل كمنجز 🎉</p>}
-    </Dialog>
-  );
-}
-
-function SkillDialog({ skill, onClose }: { skill?: Skill; onClose: () => void }) {
-  const ctx = useModuleContext(MODULE_ID);
-  const service = useMemo(() => createLearningService(ctx), [ctx]);
-  const [d, setD] = useState({ name: skill?.name ?? "", level: skill?.level ?? 2, fromLabel: skill?.fromLabel ?? "", toLabel: skill?.toLabel ?? "", nextStep: skill?.nextStep ?? "" });
-  const set = (p: Partial<typeof d>) => setD((x) => ({ ...x, ...p }));
-  return (
-    <Dialog open onClose={onClose} title={skill ? "تعديل المهارة" : "مهارة جديدة"} footer={<>
-      {skill && <Button variant="danger" className="me-auto" onClick={async () => { await service.skills.remove(skill.id); onClose(); }}><Icon name="trash" className="size-4" />حذف</Button>}
-      <Button variant="ghost" onClick={onClose}>إلغاء</Button><Button disabled={!d.name.trim()} onClick={async () => { await service.saveSkill({ id: skill?.id, ...d }); onClose(); }}>حفظ</Button></>}>
-      <Field label="المهارة"><Input autoFocus value={d.name} onChange={(e) => set({ name: e.target.value })} placeholder="مثال: اللغة الإنجليزية" /></Field>
-      <Field label="مستواك الحالي"><ChoiceChips value={d.level} onChange={(level) => set({ level })} items={[1, 2, 3, 4, 5].map((n) => ({ value: n, label: String(n) }))} /></Field>
-      <div className="grid grid-cols-2 gap-3">
-        <Field label="من"><Input value={d.fromLabel} onChange={(e) => set({ fromLabel: e.target.value })} placeholder="B1" /></Field>
-        <Field label="إلى"><Input value={d.toLabel} onChange={(e) => set({ toLabel: e.target.value })} placeholder="B2" /></Field>
-      </div>
-      <Field label="الخطوة التالية"><Input value={d.nextStep} onChange={(e) => set({ nextStep: e.target.value })} placeholder="درس الخميس 18:30" /></Field>
     </Dialog>
   );
 }

@@ -1,8 +1,10 @@
 import { defineModule, localDate, matchesSearch, metricsProvider } from "@life-os/kernel";
 import { z } from "zod";
 import { LearningPage } from "./LearningPage";
-import { booksFinishedIn, createLearningService, minutesIn } from "./service";
-import { KIND_LABEL, MODULE_ID, RESOURCE_ENTITY, SKILL_ENTITY, type Resource } from "./types";
+import { booksFinishedIn, createLearningService, minutesIn, normalizeSkill, roadmapProgress } from "./service";
+import { KIND_LABEL, MASTERY_LABEL, MODULE_ID, RESOURCE_ENTITY, SKILL_ENTITY, type Resource, type Skill } from "./types";
+
+const skillInfo = (k: Skill) => { const n = normalizeSkill(k); return { type: SKILL_ENTITY, id: k.id, title: k.name, icon: "growth", path: `/learning?tab=skills&skill=${k.id}`, subtitle: `مهارة · ${MASTERY_LABEL[n.current]}${n.target ? ` ← ${MASTERY_LABEL[n.target]}` : ""}` }; };
 
 const resourceInfo = (r: Resource) => ({
   type: RESOURCE_ENTITY, id: r.id, title: r.title, icon: KIND_LABEL[r.kind].icon, path: r.kind === "book" ? `/learning?tab=books&book=${r.id}` : "/learning",
@@ -58,6 +60,7 @@ export const learningModule = defineModule({
         const reading = books.filter((b) => b.status === "active");
         return [
           { areaId: s.areaId, type: "page", id: "learning/books", title: "المطالعة والمكتبة", icon: "book", path: "/learning?tab=books", subtitle: `${books.length} كتاباً · ${reading.length} قيد القراءة`, status: "active" },
+          ...(await service.listSkills()).filter((k) => k.status === "active").map((k) => ({ areaId: s.areaId!, type: SKILL_ENTITY, id: k.id, title: k.name, icon: "growth", path: `/learning?tab=skills&skill=${k.id}`, subtitle: `مهارة · ${MASTERY_LABEL[k.current]}`, status: "active", progress: roadmapProgress(k).percent })),
           ...reading.map((b) => ({ areaId: s.areaId!, type: RESOURCE_ENTITY, id: b.id, title: b.title, icon: "book", path: `/learning?tab=books&book=${b.id}`, subtitle: b.author || "كتاب", status: "active", progress: Math.round((b.progress / b.total) * 100) })),
         ];
       },
@@ -99,8 +102,8 @@ export const learningModule = defineModule({
       },
       {
         type: SKILL_ENTITY, label: "مهارة", plural: "المهارات", icon: "growth",
-        get: async (id) => { const s = await service.skills.get(id); return s && !s.deletedAt ? { type: SKILL_ENTITY, id, title: s.name, icon: "growth", path: "/learning", subtitle: "مهارة" } : undefined; },
-        search: async (q, limit) => (await service.skills.list((s) => matchesSearch(s.name, q))).slice(0, limit).map((s) => ({ type: SKILL_ENTITY, id: s.id, title: s.name, icon: "growth", path: "/learning", subtitle: "مهارة" })),
+        get: async (id) => { const s = await service.skills.get(id); return s && !s.deletedAt ? skillInfo(s) : undefined; },
+        search: async (q, limit) => (await service.skills.list((s) => matchesSearch(`${s.name} ${s.category ?? ""}`, q))).slice(0, limit).map(skillInfo),
       },
     ];
   },
@@ -121,7 +124,7 @@ export const learningModule = defineModule({
             finishedThisYear: booksFinishedIn(resources, year).map((r) => r.title),
             active: resources.filter((r) => r.status === "active").map((r) => ({ title: r.title, kind: r.kind, progress: `${r.progress}/${r.total}` })),
             wantList: resources.filter((r) => r.status === "want").map((r) => ({ title: r.title, author: r.author, kind: r.kind })),
-            skills: skills.map((s) => ({ name: s.name, level: s.level, goal: s.toLabel, nextStep: s.nextStep })),
+            skills: skills.map(normalizeSkill).map((s) => ({ name: s.name, category: s.category || undefined, status: s.status, priority: s.priority, level: MASTERY_LABEL[s.current], target: s.target ? MASTERY_LABEL[s.target] : null, roadmap: roadmapProgress(s), nextStep: s.nextStep || undefined })),
           };
         },
       },
@@ -129,7 +132,7 @@ export const learningModule = defineModule({
         name: "learning_add",
         description: "إضافة كتاب أو دورة إلى قائمة التعلم",
         mutates: true,
-        input: z.object({ kind: z.enum(["book", "course", "article", "video", "podcast"]).default("book"), title: z.string().min(1), author: z.string().optional(), total: z.number().min(1).default(200) }),
+        input: z.object({ kind: z.enum(["book", "course", "article", "video", "podcast", "link"]).default("book"), title: z.string().min(1), author: z.string().optional(), total: z.number().min(1).default(200) }),
         execute: async (input) => service.addResource({ ...(input as { kind: "book"; title: string; author?: string; total: number }), status: "want" }),
       },
     ];

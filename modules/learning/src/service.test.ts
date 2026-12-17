@@ -120,3 +120,70 @@ describe("personal library", () => {
     expect(await fresh.s.highlights.list()).toHaveLength(1);
   });
 });
+
+import { normalizeSkill, roadmapProgress, skillsStats } from "./service";
+
+describe("skills (ADR-0017)", () => {
+  it("older skills read with a mastery level from their 1–5 level; validation", async () => {
+    const old = { id: "k", name: "إنجليزية", level: 4, fromLabel: "B1", toLabel: "B2", nextStep: "", createdAt: "", updatedAt: "", deletedAt: null };
+    expect(normalizeSkill(old)).toMatchObject({ current: "advanced", target: null, status: "active", priority: false, category: "", assessments: [], roadmap: [] });
+    expect(normalizeSkill({ ...old, level: 1 }).current).toBe("beginner");
+    expect(normalizeSkill({ ...old, level: 5 }).current).toBe("expert");
+    const { s } = await lib();
+    await expect(s.saveSkillFull({ name: " ", current: "beginner" })).rejects.toThrow();
+    await expect(s.saveSkillFull({ name: "x", current: "advanced", target: "beginner" })).rejects.toThrow(/المستهدف/);
+    const k = await s.saveSkillFull({ name: "البرمجة", category: "تقنية", current: "beginner", target: "advanced", priority: true });
+    expect(k).toMatchObject({ current: "beginner", target: "advanced", status: "active", priority: true, level: 1 });
+  });
+
+  it("self-assessment history, roadmap and its progress", async () => {
+    const { s } = await lib();
+    const k = await s.saveSkillFull({ name: "الخطابة", current: "beginner", target: "expert" });
+    const a = await s.assess(k.id, "intermediate", "ألقيت كلمة", "2026-12-10");
+    expect(a).toMatchObject({ current: "intermediate", level: 3, assessments: [{ date: "2026-12-10", level: "intermediate", note: "ألقيت كلمة" }] });
+    let r = await s.saveRoadmap(k.id, [{ title: "الأساسيات", topics: [{ title: "التنفس" }, { title: "الوقفة" }, { title: " " }] }, { title: " ", topics: [] }, { title: "التطبيق", topics: [{ title: "كلمة قصيرة" }] }]);
+    expect(r.roadmap.map((st) => st.topics.length)).toEqual([2, 1]);
+    expect(roadmapProgress(r)).toMatchObject({ done: 0, total: 3, percent: 0, next: { stage: "الأساسيات", topic: "التنفس" } });
+    r = await s.toggleTopic(k.id, r.roadmap[0]!.topics[0]!.id, "2026-12-11");
+    expect(r.roadmap[0]!.topics[0]).toMatchObject({ done: true, doneAt: "2026-12-11" });
+    // editing keeps topic states by id
+    r = await s.saveRoadmap(k.id, [{ ...r.roadmap[0]!, topics: [...r.roadmap[0]!.topics, { title: "الصوت" }] }, r.roadmap[1]!]);
+    expect(roadmapProgress(r)).toMatchObject({ done: 1, total: 4, percent: 25, next: { topic: "الوقفة" } });
+    expect(roadmapProgress(normalizeSkill({ ...r, roadmap: undefined })).percent).toBeNull();
+  });
+
+  it("learning log: minutes once in the calendar, timer sessions, stats", async () => {
+    const { s, kernel } = await lib();
+    const k = await s.saveSkillFull({ name: "التصميم", current: "beginner", priority: true });
+    await s.logSkill(k.id, { minutes: 40, date: "2026-12-16", learned: "الشبكات", time: { start: "18:00" } });
+    await s.logSkill(k.id, { minutes: 20, date: "2026-12-01", note: "قديمة" });
+    await expect(s.logSkill(k.id, { minutes: -5 })).rejects.toThrow();
+    await kernel.events.emit("calendar.time.tracked", { entryId: "tk", minutes: 15, ref: { type: "skill", id: k.id } });
+    await kernel.events.emit("calendar.time.tracked", { entryId: "tk", minutes: 15, ref: { type: "skill", id: k.id } });
+    const rows = await s.sessions.list((x) => x.skillId === k.id);
+    expect(rows).toHaveLength(3);
+    expect(rows.find((x) => x.minutes === 40)).toMatchObject({ learned: "الشبكات", entryId: expect.stringMatching(/^e-/) });
+    const st = skillsStats(await s.listSkills(), rows, "2026-12-17");
+    expect(st).toMatchObject({ active: 1, minutesWeek: 40 + (rows.find((x) => x.entryId === "tk")!.date >= "2026-12-11" ? 15 : 0) });
+    expect(st.priorities.map((x) => x.name)).toEqual(["التصميم"]);
+    expect(st.perSkill(k.id).week).toBe(st.minutesWeek);
+  });
+
+  it("resources belong to skills by reference; links validated; backup keeps everything", async () => {
+    const { s, kernel } = await lib();
+    const k = await s.saveSkillFull({ name: "العربية", current: "intermediate" });
+    await expect(s.saveSkillResource({ kind: "link", title: "x", url: "javascript:alert(1)", skillIds: [k.id] })).rejects.toThrow();
+    const c = await s.saveSkillResource({ kind: "course", title: "دورة النحو", url: "https://example.com/nahw", skillIds: [k.id] });
+    const b = await s.saveBook({ title: "شذور الذهب", total: 300 });
+    await s.toggleResourceSkill(b.id, k.id);
+    const linked = (await s.resources.list()).filter((r) => r.skillIds?.includes(k.id)).map((r) => r.title).sort();
+    expect(linked).toEqual(["دورة النحو", "شذور الذهب"].sort());
+    expect((await s.listBooks()).map((x) => x.title)).toEqual(["شذور الذهب"]);
+    await s.toggleResourceSkill(c.id, k.id);
+    expect((await s.resources.get(c.id))!.skillIds).toEqual([]);
+    await s.saveRoadmap(k.id, [{ title: "م", topics: [{ title: "ت" }] }]);
+    const fresh = await lib();
+    await importBackup(fresh.kernel.db, await exportBackup(kernel.db), "replace");
+    expect(await fresh.s.getSkill(k.id)).toMatchObject({ name: "العربية", current: "intermediate", roadmap: [{ title: "م" }] });
+  });
+});

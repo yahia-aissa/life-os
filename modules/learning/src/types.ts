@@ -4,7 +4,7 @@ export const MODULE_ID = "learning";
 export const RESOURCE_ENTITY = "resource";
 export const SKILL_ENTITY = "skill";
 
-export type ResourceKind = "book" | "course" | "article" | "video" | "podcast";
+export type ResourceKind = "book" | "course" | "article" | "video" | "podcast" | "link";
 
 export interface Resource extends BaseEntity {
   kind: ResourceKind;
@@ -26,15 +26,43 @@ export interface Resource extends BaseEntity {
   summary?: string;
   /** key takeaways, one per line */
   benefits?: string[];
+  /** skills this resource serves (ADR-0017) */
+  skillIds?: string[];
+  /** web address (courses, videos, articles, links) */
+  url?: string;
 }
 
 export interface Skill extends BaseEntity {
   name: string;
-  /** 1–5 */
+  /** @deprecated 1–5 of the first version — read as `current` (normalizeSkill) */
   level: number;
   fromLabel: string;
   toLabel: string;
   nextStep: string;
+  /* skills management (ADR-0017) — optional, absent on older rows */
+  category?: string;
+  current?: Mastery;
+  target?: Mastery | null;
+  status?: SkillStatus;
+  /** a current learning priority */
+  priority?: boolean;
+  description?: string;
+  /** self-assessments, oldest first */
+  assessments?: { date: string; level: Mastery; note: string }[];
+  /** the learning roadmap: stages of topics */
+  roadmap?: RoadmapStage[];
+}
+
+export type Mastery = "beginner" | "intermediate" | "advanced" | "expert";
+export const MASTERY: Mastery[] = ["beginner", "intermediate", "advanced", "expert"];
+export const MASTERY_LABEL: Record<Mastery, string> = { beginner: "مبتدئ", intermediate: "متوسط", advanced: "متقدم", expert: "محترف" };
+export type SkillStatus = "active" | "planned" | "paused";
+export const SKILL_STATUS_LABEL: Record<SkillStatus, string> = { active: "قيد التعلم", planned: "مخطط لها", paused: "متوقفة" };
+
+export interface RoadmapStage {
+  id: string;
+  title: string;
+  topics: { id: string; title: string; done: boolean; doneAt: string | null }[];
 }
 
 export interface Session extends BaseEntity {
@@ -49,6 +77,8 @@ export interface Session extends BaseEntity {
   note?: string;
   /** the calendar time entry this session's minutes come from (the one time record) */
   entryId?: string | null;
+  /** what was learned (skill sessions) */
+  learned?: string;
 }
 
 export interface Highlight extends BaseEntity {
@@ -75,6 +105,7 @@ export const KIND_LABEL: Record<ResourceKind, { label: string; unit: string; ico
   article: { label: "مقال", unit: "جزء", icon: "notebook" },
   video: { label: "فيديو", unit: "دقيقة", icon: "arrow-out" },
   podcast: { label: "بودكاست", unit: "حلقة", icon: "chat" },
+  link: { label: "رابط", unit: "جزء", icon: "link" },
 };
 
 declare module "@life-os/kernel" {

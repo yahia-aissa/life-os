@@ -1,5 +1,6 @@
-import { addDays, localDate, matchesSearch, nowIso, type ModuleContext } from "@life-os/kernel";
-import type { Highlight, LearningSettings, ReadingStatus, Resource, ResourceKind, Session, Skill } from "./types";
+import { addDays, localDate, matchesSearch, nowIso, uuidv7, type ModuleContext } from "@life-os/kernel";
+
+import { MASTERY, type Highlight, type LearningSettings, type Mastery, type ReadingStatus, type Resource, type ResourceKind, type RoadmapStage, type Session, type Skill, type SkillStatus } from "./types";
 
 const MAX_COVER_CHARS = 400_000;
 const isDay = (d: unknown): d is string => typeof d === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d);
@@ -12,6 +13,39 @@ export function normalizeResource(r: Resource): Resource & Required<Pick<Resourc
   return { ...r, cover: r.cover ?? null, category: r.category ?? "", language: r.language ?? "", summary: r.summary ?? "", benefits: r.benefits ?? [] };
 }
 export type Book = ReturnType<typeof normalizeResource>;
+
+/* ------------------------------ skills (ADR-0017) ------------------------------ */
+/** First-version skills (level 1–5) read as mastery levels; nothing is rewritten. */
+export function normalizeSkill(s: Skill) {
+  const legacy: Mastery = s.level >= 5 ? "expert" : s.level >= 4 ? "advanced" : s.level >= 3 ? "intermediate" : "beginner";
+  return {
+    ...s, category: s.category ?? "", current: s.current ?? legacy, target: s.target ?? null, status: s.status ?? ("active" as SkillStatus),
+    priority: !!s.priority, description: s.description ?? "", assessments: s.assessments ?? [], roadmap: s.roadmap ?? [],
+  };
+}
+export type FullSkill = ReturnType<typeof normalizeSkill>;
+export const masteryIndex = (m: Mastery) => MASTERY.indexOf(m);
+
+/** Roadmap progress: topics done ÷ topics (null without topics). Level and roadmap are shown apart, never mixed. */
+export function roadmapProgress(s: Pick<FullSkill, "roadmap">): { done: number; total: number; percent: number | null; next: { stage: string; topic: string } | null } {
+  const topics = s.roadmap.flatMap((st) => st.topics.map((t) => ({ ...t, stage: st.title })));
+  const done = topics.filter((t) => t.done).length;
+  const next = topics.find((t) => !t.done);
+  return { done, total: topics.length, percent: topics.length ? Math.round((done / topics.length) * 100) : null, next: next ? { stage: next.stage, topic: next.title } : null };
+}
+
+/** Dashboard numbers from the skills and sessions only. */
+export function skillsStats(skills: FullSkill[], sessions: Session[], today: string) {
+  const s = sessions.filter((x) => x.skillId);
+  const sum = (from: string, id?: string) => s.filter((x) => x.date >= from && x.date <= today && (!id || x.skillId === id)).reduce((t, x) => t + x.minutes, 0);
+  return {
+    active: skills.filter((k) => k.status === "active").length,
+    priorities: skills.filter((k) => k.priority && k.status !== "paused"),
+    minutesWeek: sum(addDays(today, -6)),
+    minutesMonth: sum(`${today.slice(0, 7)}-01`),
+    perSkill: (id: string) => ({ week: sum(addDays(today, -6), id), total: s.filter((x) => x.skillId === id).reduce((t, x) => t + x.minutes, 0), sessions: s.filter((x) => x.skillId === id).length }),
+  };
+}
 
 export interface BookInput {
   id?: string;
@@ -124,6 +158,12 @@ export function createLearningService(ctx: ModuleContext) {
      * points to the entry (once per entry). Pages can be added afterwards.
      */
     async onTimeTracked(entryId: string, minutes: number, ref: { type: string; id: string } | null, date = localDate()) {
+      if (ref?.type === "skill" && minutes > 0) {
+        const k = await skills.get(ref.id);
+        if (!k || k.deletedAt || (await sessions.list((x) => x.entryId === entryId)).length) return;
+        await sessions.create({ resourceId: null, skillId: k.id, date, minutes, units: 0, note: "", learned: "", entryId });
+        return;
+      }
       if (ref?.type !== "resource" || minutes <= 0) return;
       const r = await resources.get(ref.id);
       if (!r || r.deletedAt) return;
@@ -183,6 +223,89 @@ export function createLearningService(ctx: ModuleContext) {
     async logSkillSession(skill: Skill, minutes: number, date = localDate()) {
       await sessions.create({ resourceId: null, skillId: skill.id, date, minutes: Math.max(0, minutes), units: 0 });
       await ctx.events.emit("learning.session.logged", { minutes, resourceId: null, skillId: skill.id });
+    },
+
+    /* -------------------------------- skills -------------------------------- */
+    listSkills: async () => (await skills.list()).map(normalizeSkill).sort((a, b) => Number(b.priority) - Number(a.priority) || a.name.localeCompare(b.name, "ar")),
+    async getSkill(id: string) {
+      const k = await skills.get(id);
+      return k && !k.deletedAt ? normalizeSkill(k) : undefined;
+    },
+    /** Adds or edits a skill (the same rows as before; the old 1–5 level follows the mastery level). */
+    async saveSkillFull(input: { id?: string; name: string; category?: string; current: Mastery; target?: Mastery | null; status?: SkillStatus; priority?: boolean; description?: string; nextStep?: string }) {
+      const name = input.name.trim();
+      if (!name) throw new Error("اكتب اسم المهارة");
+      if (!MASTERY.includes(input.current) || (input.target && !MASTERY.includes(input.target))) throw new Error("مستوى غير صالح");
+      if (input.target && masteryIndex(input.target) < masteryIndex(input.current)) throw new Error("المستوى المستهدف أقل من الحالي");
+      const data = { name, category: (input.category ?? "").trim(), current: input.current, target: input.target ?? null, status: input.status ?? "active", priority: !!input.priority, description: (input.description ?? "").trim(), nextStep: (input.nextStep ?? "").trim(), level: [1, 3, 4, 5][masteryIndex(input.current)]! };
+      if (input.id) { await skills.update(input.id, data); return (await service.getSkill(input.id))!; }
+      return normalizeSkill(await skills.create({ ...data, fromLabel: "", toLabel: "", assessments: [], roadmap: [] }));
+    },
+    /** A self-assessment: kept in the skill's history and sets its current level. */
+    async assess(skillId: string, level: Mastery, note = "", date = localDate()) {
+      const k = await service.getSkill(skillId);
+      if (!k) throw new Error("المهارة غير موجودة");
+      if (!MASTERY.includes(level)) throw new Error("مستوى غير صالح");
+      if (!isDay(date)) throw new Error("التاريخ غير صالح");
+      await skills.update(skillId, { current: level, level: [1, 3, 4, 5][masteryIndex(level)]!, assessments: [...k.assessments, { date, level, note: note.trim() }] });
+      return (await service.getSkill(skillId))!;
+    },
+    /** Replaces the roadmap (stages and topics, in order). Topic states are kept by id. */
+    async saveRoadmap(skillId: string, stages: { id?: string; title: string; topics: { id?: string; title: string; done?: boolean; doneAt?: string | null }[] }[]) {
+      const k = await service.getSkill(skillId);
+      if (!k) throw new Error("المهارة غير موجودة");
+      const clean: RoadmapStage[] = stages.filter((st) => st.title.trim()).map((st) => ({
+        id: st.id ?? uuidv7(), title: st.title.trim(),
+        topics: st.topics.filter((t) => t.title.trim()).map((t) => ({ id: t.id ?? uuidv7(), title: t.title.trim(), done: !!t.done, doneAt: t.done ? t.doneAt ?? localDate() : null })),
+      }));
+      await skills.update(skillId, { roadmap: clean });
+      return (await service.getSkill(skillId))!;
+    },
+    async toggleTopic(skillId: string, topicId: string, date = localDate()) {
+      const k = await service.getSkill(skillId);
+      if (!k) throw new Error("المهارة غير موجودة");
+      await skills.update(skillId, { roadmap: k.roadmap.map((st) => ({ ...st, topics: st.topics.map((t) => (t.id === topicId ? { ...t, done: !t.done, doneAt: t.done ? null : date } : t)) })) });
+      return (await service.getSkill(skillId))!;
+    },
+    removeSkill: (id: string) => skills.remove(id),
+
+    /** A learning session on a skill: minutes, notes, what was learned; with `time`, one calendar entry (the session points to it). */
+    async logSkill(skillId: string, input: { minutes: number; date?: string; note?: string; learned?: string; time?: { start: string } }) {
+      const k = await skills.get(skillId);
+      if (!k || k.deletedAt) throw new Error("المهارة غير موجودة");
+      const date = input.date ?? localDate();
+      if (!isDay(date)) throw new Error("التاريخ غير صالح");
+      const minutes = Math.round(input.minutes);
+      if (!(minutes >= 0 && minutes <= 1440)) throw new Error("المدة غير صالحة");
+      const extra = { note: (input.note ?? "").trim(), learned: (input.learned ?? "").trim() };
+      if (input.time && minutes > 0) {
+        const [h, m] = input.time.start.split(":").map(Number);
+        const start = h! * 60 + m!, end = Math.min(1439, start + minutes);
+        const hh = (x: number) => `${String(Math.floor(x / 60)).padStart(2, "0")}:${String(x % 60).padStart(2, "0")}`;
+        const entry = await ctx.runTool<{ id: string }>("calendar_log_time", { title: k.name, date, start: hh(start), end: hh(end), refType: "skill", refId: k.id, category: "learning" });
+        const made = (await sessions.list((x) => x.entryId === entry.id))[0];
+        return made ? sessions.update(made.id, { date, ...extra }) : sessions.create({ resourceId: null, skillId: k.id, date, minutes, units: 0, entryId: entry.id, ...extra });
+      }
+      const row = await sessions.create({ resourceId: null, skillId: k.id, date, minutes, units: 0, entryId: null, ...extra });
+      await ctx.events.emit("learning.session.logged", { minutes, resourceId: null, skillId: k.id });
+      return row;
+    },
+
+    /** A resource (course, book, video, article, link) for one or more skills — the same resources table. */
+    async saveSkillResource(input: { id?: string; kind: ResourceKind; title: string; author?: string; url?: string; total?: number; skillIds: string[] }) {
+      const title = input.title.trim();
+      if (!title) throw new Error("اكتب عنوان المورد");
+      const url = (input.url ?? "").trim();
+      if (url && !/^https?:\/\/\S+$/i.test(url)) throw new Error("الرابط يبدأ بـ https://");
+      const data = { kind: input.kind, title, author: (input.author ?? "").trim(), url, total: Math.max(1, Math.round(input.total ?? 1)), skillIds: [...new Set(input.skillIds)] };
+      return input.id ? resources.update(input.id, data) : resources.create({ ...data, progress: 0, status: "want", startedAt: null, finishedAt: null, rating: null });
+    },
+    /** Adds/removes a skill on an existing resource (a book from the library, a course…). */
+    async toggleResourceSkill(resourceId: string, skillId: string) {
+      const r = await resources.get(resourceId);
+      if (!r) throw new Error("المورد غير موجود");
+      const ids = r.skillIds ?? [];
+      return resources.update(resourceId, { skillIds: ids.includes(skillId) ? ids.filter((x) => x !== skillId) : [...ids, skillId] });
     },
 
     saveSkill: (input: { id?: string; name: string; level: number; fromLabel: string; toLabel: string; nextStep: string }) =>
