@@ -106,6 +106,7 @@ export function cleanMetric(m: Partial<Metric> | null | undefined): Metric | nul
     direction,
     ...(direction === "range" ? { min: num(m.min), max: num(m.max) } : {}),
     ...(m.source?.type === "habit" && m.source.id ? { source: { type: "habit" as const, id: m.source.id, count: m.source.count === "total" ? ("total" as const) : ("completed" as const) } } : {}),
+    ...(m.source?.type === "savings" && m.source.id ? { source: { type: "savings" as const, id: m.source.id } } : {}),
   };
 }
 
@@ -197,7 +198,7 @@ export function createGoalsService(ctx: ModuleContext) {
 
   /**
    * Goals whose value comes from a habit get it from the habits module (its
-   * public tool), over the goal's own dates. In memory only: the goal row keeps
+   * public tool), over the goal's own dates; from a savings pot, the amount saved now. In memory only: the goal row keeps
    * what the person typed, and the habit's records stay the one source.
    */
   async function withHabitValues(goals: Goal[]): Promise<Goal[]> {
@@ -205,7 +206,12 @@ export function createGoalsService(ctx: ModuleContext) {
     const rows = await periods.list();
     return Promise.all(goals.map(async (g) => {
       const src = g.metric?.source;
-      if (!g.metric || src?.type !== "habit" || !["numeric", "count", "duration"].includes(g.measure)) return g;
+      if (!g.metric || !src || !["numeric", "count", "duration"].includes(g.measure)) return g;
+      if (src.type === "savings") {
+        // the amount saved now, from the finance module's public tool (its records stay the one source)
+        const r = await ctx.runTool<{ saved: number } | null>("finance_savings_progress", { id: src.id }).catch(() => null);
+        return r ? { ...g, metric: { ...g.metric, current: r.saved } } : g;
+      }
       const p = resolvePeriod(g.periodId, rows);
       const from = g.startDate ?? p?.start ?? localDate(new Date(g.createdAt));
       const to = g.dueDate ?? p?.end ?? localDate();

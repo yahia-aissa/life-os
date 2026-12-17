@@ -365,3 +365,21 @@ describe("period views", () => {
     expect(ids("m-2026-11", "nested")).toEqual([]);
   });
 });
+
+describe("goal value from a savings pot (ADR-0019)", () => {
+  it("takes the amount saved now from the finance module's public tool", async () => {
+    const financeStub = defineModule({ id: "finance-stub", name: "f", version: "0", aiTools: () => [
+      { name: "finance_savings_progress", description: "", mutates: false, input: z.object({ id: z.string() }), execute: async (i) => ((i as { id: string }).id === "pot" ? { saved: 120000, target: 300000 } : null) },
+    ] });
+    const kernel = await createKernel({ modules: [goalsModule, financeStub], dbName: `goals-sav-${Math.random()}` });
+    const s = createGoalsService(kernel.context("goals"));
+    const goal = await s.saveGoal({ title: "صندوق الطوارئ", measure: "numeric", metric: { start: 0, current: 0, target: 300000, unit: "د.ج", direction: "increase", source: { type: "savings", id: "pot" } } as never });
+    expect(goal.metric?.source).toEqual({ type: "savings", id: "pot" });
+    const { engine, goals } = await s.loadEngine();
+    expect(engine.progress(goals.find((g) => g.id === goal.id)!).value).toBe(40);
+    // a missing pot leaves the stored value
+    const other = await s.saveGoal({ title: "x", measure: "numeric", metric: { start: 0, current: 5, target: 10, unit: "", direction: "increase", source: { type: "savings", id: "gone" } } as never });
+    const again = await s.loadEngine();
+    expect(again.engine.progress(again.goals.find((g) => g.id === other.id)!).value).toBe(50);
+  });
+});

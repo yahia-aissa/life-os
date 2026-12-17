@@ -282,7 +282,12 @@ function ProgressEditor({ goal, parts }: { goal: Goal; parts: { label: string; v
     case "duration":
     case "count": {
       const m = goal.metric;
-      body = m?.source ? (
+      body = m?.source?.type === "savings" ? (
+        <div className="space-y-2 text-sm">
+          <p>تُحسب القيمة من المبلغ المدخر الآن في ادخار مرتبط (المالية الشخصية).</p>
+          <AppLink to="/finance?tab=savings" className="text-accent">فتح الادخار والإيداع ←</AppLink>
+        </div>
+      ) : m?.source ? (
         <div className="space-y-2 text-sm">
           <p>تُحسب القيمة من سجلات عادة مرتبطة ({m.source.count === "total" ? "مجموع القيم أو الدقائق" : "عدد الممارسات المكتملة"}) بين تاريخي الهدف.</p>
           <AppLink to={`/habits?id=${m.source.id}`} className="text-accent">فتح العادة وتسجيل ممارسة ←</AppLink>

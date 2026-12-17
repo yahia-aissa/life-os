@@ -88,8 +88,9 @@ export interface Metric {
    * Where the current value comes from: null = typed by the person; a habit =
    * computed from that habit's records over the goal's dates (ADR-0012). Only
    * the source the person chose counts — linking a habit alone adds nothing.
+   * A savings pot (finance, ADR-0019) = the amount saved in it now.
    */
-  source?: { type: "habit"; id: string; count: "completed" | "total" } | null;
+  source?: { type: "habit"; id: string; count: "completed" | "total" } | { type: "savings"; id: string } | null;
 }
 
 export interface KeyResult {

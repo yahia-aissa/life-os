@@ -87,6 +87,8 @@ export function GoalDialog({ goal, defaults, goals, seasons, onClose, onSaved }:
   // habits come from the habits module (entities), never copied here
   const kernel = useKernel();
   const habits = useLiveQuery(async () => (await kernel.entities.search("", 100).catch(() => [])).filter((x) => x.type === "habit"), [kernel]);
+  // savings pots of the finance module (by reference) can also give a goal its value
+  const pots = useLiveQuery(async () => (await kernel.entities.search("ادخار", 100).catch(() => [])).filter((x) => x.type === "savings"), [kernel]);
   const set = <K extends keyof typeof d>(k: K, v: (typeof d)[K]) => setD((x) => ({ ...x, [k]: v }));
 
   const kind = levelPeriodKind(d.level);
@@ -256,14 +258,18 @@ export function GoalDialog({ goal, defaults, goals, seasons, onClose, onSaved }:
                 <Field label="الوحدة"><Input value={d.metric.unit} placeholder={unitHint} onChange={(e) => set("metric", { ...d.metric, unit: e.target.value })} /></Field>
               </div>
               {d.metric.direction !== "range" && (
-                <Group label="مصدر القيمة الحالية" hint="من عادة: تُحسب من سجلات ممارستها بين تاريخي الهدف، ولا تُكتب يدوياً. ربط عادة بالهدف وحده لا يغيّر نسبته.">
+                <Group label="مصدر القيمة الحالية" hint="من عادة: تُحسب من سجلات ممارستها بين تاريخي الهدف. من ادخار: المبلغ المدخر فيه الآن. لا تُكتب يدوياً، وربط العنصر بالهدف وحده لا يغيّر نسبته.">
                   <div className="grid gap-2 sm:grid-cols-2">
-                    <Select aria-label="مصدر القيمة" value={d.metric.source?.id ?? ""} onChange={(e) => set("metric", { ...d.metric, source: e.target.value ? { type: "habit", id: e.target.value, count: d.metric.source?.count ?? "completed" } : null })}>
+                    <Select aria-label="مصدر القيمة" value={d.metric.source ? `${d.metric.source.type}:${d.metric.source.id}` : ""} onChange={(e) => {
+                      const [type, id] = e.target.value.split(/:(.*)/s) as [string, string];
+                      set("metric", { ...d.metric, source: !e.target.value ? null : type === "savings" ? { type: "savings", id } : { type: "habit", id, count: d.metric.source?.type === "habit" ? d.metric.source.count : "completed" } });
+                    }}>
                       <option value="">أكتبها بنفسي</option>
-                      {(habits ?? []).map((h) => <option key={h.id} value={h.id}>من عادة: {h.title}</option>)}
+                      {(habits ?? []).map((h) => <option key={h.id} value={`habit:${h.id}`}>من عادة: {h.title}</option>)}
+                      {(pots ?? []).map((p) => <option key={p.id} value={`savings:${p.id}`}>من ادخار: {p.title}</option>)}
                     </Select>
-                    {d.metric.source && (
-                      <Select aria-label="ما يُحسب من العادة" value={d.metric.source.count} onChange={(e) => set("metric", { ...d.metric, source: { ...d.metric.source!, count: e.target.value as "completed" | "total" } })}>
+                    {d.metric.source?.type === "habit" && (
+                      <Select aria-label="ما يُحسب من العادة" value={d.metric.source.count} onChange={(e) => set("metric", { ...d.metric, source: { type: "habit", id: d.metric.source!.id, count: e.target.value as "completed" | "total" } })}>
                         <option value="completed">عدد الممارسات المكتملة</option>
                         <option value="total">مجموع القيم أو الدقائق المسجلة</option>
                       </Select>

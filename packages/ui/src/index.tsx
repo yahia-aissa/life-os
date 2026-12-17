@@ -99,6 +99,15 @@ import {
   Drum,
   FileText,
   AudioLines,
+  Landmark,
+  CreditCard,
+  PiggyBank,
+  HandCoins,
+  ArrowLeftRight,
+  ArrowDownLeft,
+  Receipt,
+  Tags,
+  TriangleAlert,
 } from "lucide-react";
 import {
   forwardRef,
@@ -214,6 +223,16 @@ const icons: Record<string, LucideIcon> = {
   drum: Drum,
   file: FileText,
   audio: AudioLines,
+  landmark: Landmark,
+  card: CreditCard,
+  piggy: PiggyBank,
+  "hand-coins": HandCoins,
+  transfer: ArrowLeftRight,
+  income: ArrowDownLeft,
+  expense: ArrowUpRight,
+  receipt: Receipt,
+  tags: Tags,
+  alert: TriangleAlert,
 };
 
 export function Icon({ name, className }: { name: string; className?: string }) {

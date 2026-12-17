@@ -29,6 +29,7 @@
     "@life-os/module-planning": "workspace:*",
     "@life-os/module-quran": "workspace:*",
     "@life-os/module-vocal": "workspace:*",
+    "@life-os/module-finance": "workspace:*",
     "@life-os/module-reviews": "workspace:*",
     "@life-os/module-vision": "workspace:*",
     "@life-os/ui": "workspace:*",
