@@ -71,14 +71,8 @@ Plain `pnpm dev` runs the local-only app (no account, no sync).
      the device, not synced, kept in backups) and the `learning_create_skill` tool — published to `main` on 2026-12-17.
    - System audit phase B (docs/SYSTEM_AUDIT.md §23): AUD-01/02/03/04/05/07/09/18 fixed,
      AUD-08/11/14 partly; browser scenarios now in `e2e/` (`pnpm e2e`) — published to `main` on 2026-12-17.
-   - Branch `claude/finance`: personal finance module (ADR-0019, `docs/specs/finance.md`); goals can take their value from a
-     savings pot — not published yet.
-   - Branch `claude/family` (built on `claude/finance`, so it contains it): family & relationships module (ADR-0020,
-     `docs/specs/family.md`) — not published yet. Merging this one branch publishes both.
-   - Branch `claude/news` (built on `claude/family`, which contains `claude/finance`): news & general knowledge inside learning
-     (ADR-0021, `docs/specs/news.md`) — not published yet. Merging this one branch publishes finance, family and news.
-   - Branch `claude/command-center` (built on `claude/news` → family → finance): the home page as a command center
-     (ADR-0022): Today + Overview tabs, day navigation, customizable widgets — not published yet. Merging it publishes all four.
+   - Personal finance (ADR-0019), family & relationships (ADR-0020), news & general knowledge (ADR-0021) and the home page
+     command center (ADR-0022) were published to `main` on 2026-12-17.
    - Ask the user before merging to `main` (merging deploys).
 1. **Friends' accounts.** The user wants friends (Telegram) to install the app, each with their own account.
    - Blocker: the default SMTP won't send confirmation mails to them.
