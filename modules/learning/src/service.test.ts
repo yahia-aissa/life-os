@@ -164,7 +164,9 @@ describe("skills (ADR-0017)", () => {
     expect(rows).toHaveLength(3);
     expect(rows.find((x) => x.minutes === 40)).toMatchObject({ learned: "الشبكات", entryId: expect.stringMatching(/^e-/) });
     const st = skillsStats(await s.listSkills(), rows, "2026-12-17");
-    expect(st).toMatchObject({ active: 1, minutesWeek: 40 + (rows.find((x) => x.entryId === "tk")!.date >= "2026-12-11" ? 15 : 0) });
+    // the timer session is dated the day the test runs: it counts only if that day falls in the week of 2026-12-17
+    const tkDay = rows.find((x) => x.entryId === "tk")!.date;
+    expect(st).toMatchObject({ active: 1, minutesWeek: 40 + (tkDay >= "2026-12-11" && tkDay <= "2026-12-17" ? 15 : 0) });
     expect(st.priorities.map((x) => x.name)).toEqual(["التصميم"]);
     expect(st.perSkill(k.id).week).toBe(st.minutesWeek);
   });

@@ -281,7 +281,8 @@ describe("templates, stats, reminders, backup", () => {
 
   it("stats count recorded sessions only; often-skipped steps; reminders; backup keeps sessions", async () => {
     const { r, kernel } = await setup();
-    const saved = await r.saveRoutine({ name: "الصباح", reminder: { at: 330 }, steps: [{ title: "أ", minutes: 5 }, { title: "ب", minutes: 5, optional: true }] });
+    // a fixed start day: without it the routine starts on the day the test runs
+    const saved = await r.saveRoutine({ name: "الصباح", startDate: "2026-12-01", reminder: { at: 330 }, steps: [{ title: "أ", minutes: 5 }, { title: "ب", minutes: 5, optional: true }] });
     for (const d of ["2026-12-14", "2026-12-15"]) {
       const { session } = await r.startSession(saved.id, { date: d, now: at("06:00", d) });
       await r.completeStep(session.id, saved.steps[0]!.id, {}, at("06:05", d));
