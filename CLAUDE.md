@@ -11,6 +11,24 @@ rollback) and wait for the user's approval.
 Life OS is a personal operating system (tasks, goals, habits, learning, notes,
 reviews, analytics, AI assistant). Arabic-first, RTL, web + mobile, local-first.
 
+## Product direction — read before every change (decided by the user, 2026-12-21, ADR-0023)
+Life OS is **one person's app** (Yahia), built only for his real needs. It is **not a SaaS, not a product, not
+a future business**. Every change is judged by one question: *does it make Yahia's daily life simpler or better?*
+- **Simple and practical first.** Prefer the smallest solution that works well; few screens, few clicks, few
+  settings. No feature "for later", no option nobody asked for, no generality beyond his use.
+- **Do not build for other users or for scale.** No multi-user/multi-tenant features, roles, teams, sharing,
+  invitations, onboarding, plans/billing, marketing, telemetry, i18n beyond Arabic, white-labelling or plugin
+  marketplaces. Do not add abstraction layers, configurability or infrastructure "in case it grows".
+  (Existing account/sync exists so his own devices share his data — keep it, do not widen it.)
+- **Integration over new systems.** Extend the module that owns the data and connect modules through the
+  kernel (links, agenda, metrics, widgets, tools) — never a parallel system (rule 12).
+- **Keep what exists.** Keep the architecture, the data, the features and the visual identity. **Never remove
+  or replace an existing feature without the user's explicit approval** — propose, explain the trade-off, wait.
+- **No restructuring on your own.** Refactors, renames and moves only when the user asks, or when a task cannot
+  be done otherwise — then propose first.
+- **Real needs only.** Build what he asks for; mark ideas as "deferred" instead of building them; when a request
+  is ambiguous, ask in plain Arabic rather than guess big.
+
 ## Commands
 - `pnpm dev` — run the web app (http://localhost:5173)
 - `pnpm test` — unit tests (Vitest, fake IndexedDB)

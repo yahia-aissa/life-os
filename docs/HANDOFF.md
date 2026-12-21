@@ -3,6 +3,11 @@
 Read this first, then `CLAUDE.md` (rules) and `docs/ARCHITECTURE.md`.
 The project was built in a claude.ai chat; this note carries what that chat knew.
 
+## Direction (2026-12-21)
+Life OS is Yahia's personal app only — not a SaaS or a future business. Simple, practical, integrated; nothing built
+for other users or for scale; never remove a feature without his approval; no restructuring unless he asks.
+See CLAUDE.md «Product direction» and docs/ARCHITECTURE.md §0.
+
 ## The user
 - Yahia (GitHub `yahia-aissa`), Algeria (Africa/Algiers, UTC+1). Speaks Arabic (MSA + Algerian darija); answer in Arabic.
 - Wants to be asked before each significant step, then work to continue without stopping until done.
@@ -74,7 +79,9 @@ Plain `pnpm dev` runs the local-only app (no account, no sync).
    - Personal finance (ADR-0019), family & relationships (ADR-0020), news & general knowledge (ADR-0021) and the home page
      command center (ADR-0022) were published to `main` on 2026-12-17.
    - Ask the user before merging to `main` (merging deploys).
-1. **Friends' accounts.** The user wants friends (Telegram) to install the app, each with their own account.
+1. **Friends' accounts — on hold (2026-12-21).** Conflicts with the personal-only direction (CLAUDE.md «Product direction»):
+   do not work on it unless the user brings it up again. Kept here for the record:
+   The user wanted friends (Telegram) to install the app, each with their own account.
    - Blocker: the default SMTP won't send confirmation mails to them.
    - Options put to the user, no answer yet:
      - (a) turn off "Confirm email". The user does this himself in the dashboard; an automated attempt was refused as weakening security. Then enable sign-ups.
