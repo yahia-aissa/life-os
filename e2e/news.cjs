@@ -25,9 +25,9 @@ const RSS = `<?xml version="1.0"?><rss version="2.0"><channel><title>Test feed</
   const wait = (ms = 400) => page.waitForTimeout(ms);
   const section = (name) => main().getByRole('tab', { name }).click().then(() => wait(400));
 
-  await step('reached from the learning section in the sidebar', async () => {
+  await step('reached from the learning page tabs', async () => {
     await page.goto(BASE + '/learning'); await wait(900);
-    await side().getByRole('link', { name: 'الأخبار والمعرفة' }).click(); await wait(600);
+    await main().getByRole('tab', { name: 'الأخبار والمعرفة' }).click(); await wait(600);
     if (!page.url().includes('tab=news')) throw new Error(page.url());
     await main().getByText('لا مقالات محفوظة').waitFor();
   });

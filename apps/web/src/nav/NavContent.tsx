@@ -54,7 +54,7 @@ export function NavContent({ compact, onNavigate, onSearch, top, footer, tip }: 
   const kernel = useKernel();
   const href = useLocationHref();
   const [prefs, setPrefs] = useNavPrefs();
-  const { entry: activeEntry, child: activeChild } = findActive([...kernel.nav], href);
+  const { entry: activeEntry } = findActive([...kernel.nav], href);
   const groups = groupNav([...kernel.nav]);
   const home = groups.find((g) => g.id === "home")?.entries ?? [];
   const system = groups.find((g) => g.id === "system")?.entries ?? [];
@@ -65,32 +65,12 @@ export function NavContent({ compact, onNavigate, onSearch, top, footer, tip }: 
     setPrefs({ closedGroups: closed ? prefs.closedGroups.filter((g) => g !== id) : [...prefs.closedGroups, id] });
   };
 
+  // main headings only (user's choice, 2026-12-23): a page's sections are its own tabs, and in Ctrl+K
   const entryLink = (e: NavEntry) => {
     const active = activeEntry?.id === e.id;
     return (
       <li key={e.id}>
         <NavLinkItem to={e.path} icon={e.icon} label={e.label} active={active} compact={compact} tip={tip} onNavigate={onNavigate} />
-        {/* sections of the open page, so the person sees where they are inside it */}
-        {active && !compact && e.children.length > 1 && (
-          <ul className="mb-1 mt-0.5 space-y-px border-s border-line/70 pb-0.5 ms-[22px] ps-2" aria-label={`أقسام ${e.label}`}>
-            {e.children.map((c) => {
-              const on = activeChild?.id === c.id;
-              return (
-                <li key={c.id}>
-                  <AppLink
-                    to={c.path}
-                    data-nav-item=""
-                    aria-current={on ? "page" : undefined}
-                    onClick={onNavigate}
-                    className={cn("block truncate rounded-xl px-2.5 py-1.5 text-[12.5px] outline-none transition-colors hover:bg-surface-2 hover:text-ink focus-visible:ring-2 focus-visible:ring-accent/50", on ? "bg-accent/12 font-semibold text-accent" : "text-muted")}
-                  >
-                    {c.label}
-                  </AppLink>
-                </li>
-              );
-            })}
-          </ul>
-        )}
       </li>
     );
   };

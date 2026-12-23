@@ -85,8 +85,8 @@ const day = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return d.
     if (!(order.indexOf('habits:today-habits') < order.indexOf('habits:today-routines') && order.indexOf('habits:today-habits') < order.indexOf('quran:today-quran'))) throw new Error('order not kept: ' + order.join(','));
   });
 
-  await step('Overview tab (sidebar): focus goals, projects, areas, progress, upcoming, reviews, modules', async () => {
-    await side().getByRole('link', { name: 'النظرة الشاملة' }).click(); await wait(1000);
+  await step('Overview tab: focus goals, projects, areas, progress, upcoming, reviews, modules', async () => {
+    await main().getByRole('tab', { name: 'النظرة الشاملة' }).click(); await wait(1000);
     if (!page.url().includes('tab=overview')) throw new Error(page.url());
     for (const k of ['goals:focus-goals', 'goals:active-projects', 'areas:areas-overview', 'core-pages:period-progress', 'core-pages:upcoming', 'reviews:upcoming-reviews', 'core-pages:modules-summary']) await card(k).waitFor();
     await card('core-pages:upcoming').getByText('ميلاد سلمى').waitFor();

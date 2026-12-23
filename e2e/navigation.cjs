@@ -36,22 +36,24 @@ const BASE = process.env.E2E_BASE || 'http://localhost:5173';
     }
     console.log('     pages:', hrefs.map((h) => h[1]).join(' | '));
   });
-  await step('section links + active child', async () => {
+  await step('sidebar shows main headings only; sections are the page tabs', async () => {
     await page.goto(BASE + '/vision?tab=values');
     await page.waitForTimeout(600);
-    await side().getByRole('link', { name: 'القيم والمبادئ' }).waitFor();
-    if ((await side().getByRole('link', { name: 'القيم والمبادئ' }).getAttribute('aria-current')) !== 'page') throw new Error('child not active');
+    if (await side().getByRole('link', { name: 'القيم والمبادئ' }).count()) throw new Error('section link in sidebar');
+    if (await side().locator('ul[aria-label^="أقسام"]').count()) throw new Error('section list in sidebar');
     if ((await side().getByRole('link', { name: 'رؤيتي' }).getAttribute('aria-current')) !== 'page') throw new Error('parent not active');
-    await side().getByRole('link', { name: 'لوحة الرؤية' }).click();
+    await page.getByRole('main').getByRole('tab', { name: 'القيم والمبادئ', selected: true }).waitFor();
+    await page.getByRole('main').getByRole('tab', { name: 'لوحة الرؤية' }).click();
     if (path() !== '/vision?tab=board') throw new Error(path());
     await page.goto(BASE + '/learning?tab=books');
     await page.waitForTimeout(500);
     await page.getByRole('tab', { name: 'الكتب', selected: true }).waitFor();
-    await side().getByRole('link', { name: 'المهارات' }).click();
+    await page.getByRole('main').getByRole('tab', { name: 'المهارات' }).click();
     await page.getByRole('tab', { name: 'المهارات', selected: true }).waitFor();
     await page.screenshot({ path: S + '02-sections.png' });
   });
   await step('collapse group, persists, active stays visible', async () => {
+    await page.goto(BASE + '/learning'); await page.waitForTimeout(600);
     const hdr = side().getByRole('button', { name: /المعرفة والتطوير/ });
     await hdr.click();
     if ((await hdr.getAttribute('aria-expanded')) !== 'false') throw new Error('not collapsed');
@@ -177,7 +179,7 @@ const BASE = process.env.E2E_BASE || 'http://localhost:5173';
   await step('old deep links keep working', async () => {
     await page.goto(BASE + '/goals?tab=goals&view=tree'); await page.waitForTimeout(600);
     await page.getByRole('radio', { name: 'شجرة', checked: true }).waitFor();
-    if ((await side().getByRole('link', { name: 'شجرة الأهداف' }).getAttribute('aria-current')) !== 'page') throw new Error('tree child not active');
+    if ((await side().getByRole('link', { name: 'الأهداف' }).getAttribute('aria-current')) !== 'page') throw new Error('goals not active');
     await page.goto(BASE + '/areas?tab=wheel'); await page.waitForTimeout(600);
     await page.getByText('عجلة الحياة').first().waitFor();
   });

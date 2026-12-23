@@ -18,9 +18,9 @@ const BASE = process.env.E2E_BASE || 'http://localhost:5173';
   const main = () => page.getByRole('main');
   const wait = (ms = 400) => page.waitForTimeout(ms);
 
-  await step('skills tab is reachable from the sidebar and starts empty', async () => {
+  await step('skills tab is reachable from the learning page and starts empty', async () => {
     await page.goto(BASE + '/learning'); await wait(900);
-    await page.getByRole('link', { name: 'المهارات' }).first().click(); await wait(600);
+    await main().getByRole('tab', { name: 'المهارات' }).click(); await wait(600);
     if (!page.url().includes('tab=skills')) throw new Error('url ' + page.url());
     await main().getByText('ابدأ بمهارة واحدة').waitFor();
   });
