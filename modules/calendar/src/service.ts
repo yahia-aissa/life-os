@@ -1,4 +1,4 @@
-import { addDays, nowIso, type ModuleContext, type Reminder } from "@life-os/kernel";
+import { addDays, AREA_COLORS, localDate, nowIso, type ModuleContext, type Reminder } from "@life-os/kernel";
 import { ALGERIAN_CITIES, PRAYER_LABEL, prayerTimes } from "./prayer";
 import {
   DAY,
@@ -31,10 +31,12 @@ import {
   type ScheduledTemplateDraft,
   type ScheduleTemplate,
   type SeasonalProgram,
+  type PrayerAnchor,
   type TemplateBlock,
   type TimeEntry,
   type WeekPlan,
 } from "./types";
+import { resolveBlock } from "./weekly";
 
 export { layoutDay, parseTime, toTimeInput };
 
@@ -263,10 +265,15 @@ export function createCalendarService(ctx: ModuleContext) {
     async saveTemplate(input: { id?: string; name: string; description?: string; blocks: (Omit<TemplateBlock, "id"> & { id?: string })[] }) {
       const name = input.name.trim();
       if (!name) throw new Error("اكتب اسم القالب");
+      const city = cityOf(await service.getSettings());
       const blocks = input.blocks.map((b) => {
-        const t = validateTimes(b.start, b.end);
+        // a colour from the shared palette, and prayer ties (ADR-0024): stored times are today's values
+        const color = b.color && AREA_COLORS[b.color] ? b.color : null;
+        const anchor = cleanAnchor(b.anchor);
+        const r = anchor ? resolveBlock({ ...b, anchor }, localDate(), city) : { start: b.start, end: b.end };
+        const t = validateTimes(r.start, r.end);
         if (t.start === null) throw new Error("كل نشاط في القالب يحتاج وقتاً");
-        return { ...b, id: b.id ?? crypto.randomUUID(), start: t.start, end: t.end!, title: b.title.trim() || "نشاط", notes: b.notes ?? "", ref: b.ref ?? null, areaId: b.areaId ?? null };
+        return { ...b, id: b.id ?? crypto.randomUUID(), start: t.start, end: t.end!, title: b.title.trim() || "نشاط", notes: b.notes ?? "", ref: b.ref ?? null, areaId: b.areaId ?? null, color, anchor };
       });
       const data = { name, description: (input.description ?? "").trim(), blocks, archivedAt: null };
       return input.id ? templates.update(input.id, { name: data.name, description: data.description, blocks }) : templates.create(data);
@@ -297,9 +304,11 @@ export function createCalendarService(ctx: ModuleContext) {
     async previewTemplate(templateId: string, days: string[], skip: string[] = []) {
       const t = await templates.get(templateId);
       if (!t || t.deletedAt) throw new Error("القالب غير موجود");
-      const drafts = planTemplate(t, days, await service.generatedKeys(), new Set(skip));
-      const { occ } = await service.load(days[0]!, days.at(-1)!);
       const s = await service.getSettings();
+      // prayer-tied activities take each day's own prayer times (ADR-0024)
+      const city = cityOf(s);
+      const drafts = planTemplate(t, days, await service.generatedKeys(), new Set(skip)).map((d) => ({ ...d, block: { ...d.block, ...resolveBlock(d.block, d.date, city) } }));
+      const { occ } = await service.load(days[0]!, days.at(-1)!);
       const conflicts = new Map<string, Conflict[]>();
       for (const d of drafts) {
         const c = findConflicts(occ, { date: d.date, start: d.block.start, end: d.block.end, flex: d.block.flex }, { buffer: s.bufferMinutes }).filter((x) => x.kind === "fixed" || x.kind === "overlap");
@@ -452,6 +461,14 @@ export type CalendarService = ReturnType<typeof createCalendarService>;
 /** Local day of an instant. */
 export function localDay(d: Date): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+const PRAYERS = ["fajr", "sunrise", "dhuhr", "asr", "maghrib", "isha"] as const;
+/** Keeps a well-formed prayer tie (known prayer, offset within ±6 h), else none. */
+export function cleanAnchor(a: TemplateBlock["anchor"]): TemplateBlock["anchor"] {
+  const one = (x: PrayerAnchor | null | undefined) => (x && (PRAYERS as readonly string[]).includes(x.prayer) && Number.isFinite(x.offset) && Math.abs(x.offset) <= 360 ? { prayer: x.prayer, offset: Math.round(x.offset) } : null);
+  const start = one(a?.start), end = one(a?.end);
+  return start || end ? { start, end } : null;
 }
 
 export function cityOf(settings: Pick<CalendarSettings, "cityId">) {

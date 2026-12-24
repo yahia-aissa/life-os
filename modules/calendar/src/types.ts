@@ -134,6 +134,12 @@ export interface Occurrence {
 /* ---------------------------------------------------------------------------
  * Templates and seasonal programs
  * ------------------------------------------------------------------------- */
+/** A time tied to a prayer of the day: `offset` minutes after (negative = before) — ADR-0024. */
+export interface PrayerAnchor {
+  prayer: "fajr" | "sunrise" | "dhuhr" | "asr" | "maghrib" | "isha";
+  offset: number;
+}
+
 export interface TemplateBlock {
   id: string;
   /** 0 = Sunday … 6 = Saturday */
@@ -147,6 +153,11 @@ export interface TemplateBlock {
   ref: Ref | null;
   areaId: string | null;
   notes: string;
+  /* fixed weekly program (ADR-0024) — optional, absent on older blocks */
+  /** colour key of AREA_COLORS; null/absent = the life area's colour */
+  color?: string | null;
+  /** start and/or end tied to a prayer; `start`/`end` keep the last computed values */
+  anchor?: { start?: PrayerAnchor | null; end?: PrayerAnchor | null } | null;
 }
 
 export interface ScheduleTemplate extends BaseEntity {

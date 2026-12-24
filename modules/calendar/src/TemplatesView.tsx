@@ -1,12 +1,15 @@
-import { addDays, formatTime, localDate, WEEKDAY_NAMES } from "@life-os/kernel";
+import { addDays, AREA_COLORS, formatTime, localDate, WEEKDAY_NAMES } from "@life-os/kernel";
 import { AreaOptions, useLiveQuery } from "@life-os/kernel/react";
 import { Badge, Button, Card, ChoiceChips, cn, Dialog, EmptyState, Field, Icon, Input, Select, Textarea } from "@life-os/ui";
 import { useState } from "react";
 import { useCalendarService, useSettings } from "./hooks";
 import { DAY, hm, parseTime, toTimeInput, weekOf, weekStartOf, type Conflict } from "./schedule";
 import { TimeGrid, type GridItem } from "./TimeGrid";
-import { CATEGORIES, FLEX_LABEL, type Category, type Flex, type ScheduledTemplateDraft, type ScheduleTemplate, type TemplateBlock } from "./types";
-import { categoryIcon, dayFmt, Group, useTone } from "./ui";
+import { PRAYER_LABEL } from "./prayer";
+import { useBlockColor, WeeklyTableView } from "./WeeklyTable";
+import { anchorLabel } from "./weekly";
+import { CATEGORIES, FLEX_LABEL, type Category, type Flex, type PrayerAnchor, type ScheduledTemplateDraft, type ScheduleTemplate, type TemplateBlock } from "./types";
+import { categoryIcon, dayFmt, Group } from "./ui";
 
 /** A reference week to draw templates on (only the weekdays matter). */
 const refWeek = (weekStart: number) => weekOf("2001-01-06", weekStart);
@@ -18,22 +21,30 @@ export function TemplatesView() {
   const list = useLiveQuery(() => service.listTemplates(true), [service]);
   const [editing, setEditing] = useState<ScheduleTemplate | "new" | null>(null);
   const [applying, setApplying] = useState<string | null>(null);
+  const [viewing, setViewing] = useState<string | null>(null);
+  const settings = useSettings();
+  const programs = useLiveQuery(() => service.listPrograms(), [service]);
   if (!list) return null;
   const shown = list.filter((t) => showArchived || !t.archivedAt);
+  // which program is in force today: a seasonal program covering today, else the usual week (ADR-0024)
+  const today = localDate();
+  const season = (programs ?? []).filter((p) => p.templateId && p.start <= today && p.end >= today).sort((a, b) => b.rank - a.rank)[0];
 
   if (editing) return <TemplateEditor template={editing === "new" ? undefined : editing} onClose={() => setEditing(null)} />;
+  const viewed = viewing ? list.find((t) => t.id === viewing) : undefined;
+  if (viewed) return <WeeklyTableView template={viewed} onBack={() => setViewing(null)} onEdit={() => { setViewing(null); setEditing(viewed); }} />;
 
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2">
-        <p className="text-sm text-muted">قوالب أسبوعية قابلة لإعادة الاستخدام. تطبيق القالب ينشئ أنشطة مستقلة للأسابيع المختارة؛ تعديل القالب لاحقاً لا يغيّر ما طُبق سابقاً.</p>
+        <p className="text-sm text-muted">برامجك الأسبوعية المرجعية (السبت → الجمعة). البرنامج النشط هو أسبوعك المعتاد؛ وللشهر أو الموسم انسخ برنامجاً وعدّله ثم اربطه بفترته في «البرامج الموسمية». «تطبيق» ينشئ أنشطة مستقلة في التقويم لأسابيع تختارها.</p>
         <div className="ms-auto flex gap-2">
           <label className="flex items-center gap-1.5 text-xs text-muted"><input type="checkbox" checked={showArchived} onChange={(e) => setShowArchived(e.target.checked)} />المؤرشفة</label>
-          <Button onClick={() => setEditing("new")}><Icon name="plus" className="size-4" />قالب جديد</Button>
+          <Button onClick={() => setEditing("new")}><Icon name="plus" className="size-4" />برنامج جديد</Button>
         </div>
       </div>
       {shown.length === 0 ? (
-        <Card><EmptyState icon="layers" title="لا قوالب بعد" hint="أنشئ «البرنامج الأسبوعي العادي» مثلاً، أو احفظ أسبوعاً من «البرنامج الأسبوعي» كقالب." /></Card>
+        <Card><EmptyState icon="layers" title="لا برامج بعد" hint="أنشئ «البرنامج الأسبوعي العادي» مثلاً، أو احفظ أسبوعاً من «البرنامج الأسبوعي» كبرنامج." /></Card>
       ) : (
         <div className="grid gap-3 md:grid-cols-2">
           {shown.map((t) => {
@@ -45,7 +56,11 @@ export function TemplatesView() {
                     <p className="font-semibold">{t.name}</p>
                     {t.description && <p className="text-xs text-muted">{t.description}</p>}
                   </div>
-                  {t.archivedAt && <Badge>مؤرشف</Badge>}
+                  <div className="flex flex-wrap gap-1">
+                    {t.id === settings.defaultTemplateId && <Badge tone="accent">البرنامج النشط</Badge>}
+                    {season?.templateId === t.id && <Badge tone="accent">نشط الآن · {season.name}</Badge>}
+                    {t.archivedAt && <Badge>مؤرشف</Badge>}
+                  </div>
                 </div>
                 <p className="mb-3 text-xs text-muted">{t.blocks.length} نشاطاً · {hm(minutes)} في الأسبوع</p>
                 <div className="mb-3 grid grid-cols-7 gap-1">
@@ -55,7 +70,9 @@ export function TemplatesView() {
                   })}
                 </div>
                 <div className="flex flex-wrap gap-1.5">
-                  {!t.archivedAt && <Button size="sm" onClick={() => setApplying(t.id)}>تطبيق</Button>}
+                  <Button size="sm" onClick={() => setViewing(t.id)}><Icon name="grid" className="size-3.5" />الجدول والطباعة</Button>
+                  {!t.archivedAt && t.id !== settings.defaultTemplateId && <Button size="sm" variant="subtle" onClick={() => service.saveSettings({ defaultTemplateId: t.id })}>اجعله النشط</Button>}
+                  {!t.archivedAt && <Button size="sm" variant="ghost" onClick={() => setApplying(t.id)}>تطبيق</Button>}
                   <Button size="sm" variant="subtle" onClick={() => setEditing(t)}><Icon name="edit" className="size-3.5" />تعديل</Button>
                   <Button size="sm" variant="ghost" onClick={() => service.copyTemplate(t.id)}>نسخ</Button>
                   <Button size="sm" variant="ghost" onClick={() => service.archiveTemplate(t.id, !t.archivedAt)}>{t.archivedAt ? "استعادة" : "أرشفة"}</Button>
@@ -75,7 +92,7 @@ type Draft = Omit<TemplateBlock, "id"> & { id: string };
 function TemplateEditor({ template, onClose }: { template?: ScheduleTemplate; onClose: () => void }) {
   const service = useCalendarService();
   const settings = useSettings();
-  const tone = useTone();
+  const color = useBlockColor();
   const days = refWeek(settings.weekStart);
   const [name, setName] = useState(template?.name ?? "");
   const [description, setDescription] = useState(template?.description ?? "");
@@ -83,7 +100,7 @@ function TemplateEditor({ template, onClose }: { template?: ScheduleTemplate; on
   const [edit, setEdit] = useState<{ block: Draft; isNew: boolean } | null>(null);
   const [error, setError] = useState("");
 
-  const items: GridItem[] = blocks.map((b) => ({ key: b.id, date: days.find((d) => wdOf(d) === b.weekday)!, start: b.start, end: b.end, title: b.title, color: tone(b.areaId), flex: b.flex, status: null, icon: categoryIcon(b.category), movable: true }));
+  const items: GridItem[] = blocks.map((b) => ({ key: b.id, date: days.find((d) => wdOf(d) === b.weekday)!, start: b.start, end: b.end, title: b.anchor?.start ? `${b.title} (${anchorLabel(b.anchor.start)})` : b.title, color: color(b), flex: b.flex, status: null, icon: categoryIcon(b.category), movable: true }));
   const save = async (asNew = false) => {
     setError("");
     try {
@@ -97,19 +114,19 @@ function TemplateEditor({ template, onClose }: { template?: ScheduleTemplate; on
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-end gap-3">
-        <Field label="اسم القالب"><Input value={name} onChange={(e) => setName(e.target.value)} placeholder="البرنامج الأسبوعي العادي" className="w-72" /></Field>
+        <Field label="اسم البرنامج"><Input value={name} onChange={(e) => setName(e.target.value)} placeholder="البرنامج الأسبوعي العادي" className="w-72" /></Field>
         <Field label="وصف (اختياري)"><Input value={description} onChange={(e) => setDescription(e.target.value)} className="w-72" /></Field>
         <div className="ms-auto flex gap-2">
           <Button variant="ghost" onClick={onClose}>إلغاء</Button>
-          {template && <Button variant="subtle" disabled={!name.trim()} onClick={() => save(true)}>حفظ كقالب جديد</Button>}
-          <Button disabled={!name.trim()} onClick={() => save()}>حفظ القالب</Button>
+          {template && <Button variant="subtle" disabled={!name.trim()} onClick={() => save(true)}>حفظ كنسخة جديدة</Button>}
+          <Button disabled={!name.trim()} onClick={() => save()}>حفظ البرنامج</Button>
         </div>
       </div>
       {error && <p role="alert" className="text-sm text-danger">{error}</p>}
       <p className="text-xs text-muted">انقر في الشبكة لإضافة نشاط، واسحبه لنقله بين الأيام، ومن حافته السفلى لتغيير مدته. يمكن إضافة النشاط نفسه لعدة أيام دفعة واحدة.</p>
       <Card className="overflow-hidden p-0">
         <TimeGrid
-          ariaLabel="محرر القالب"
+          ariaLabel="محرر البرنامج"
           days={days}
           items={items}
           dayStart={settings.dayStart}
@@ -118,7 +135,8 @@ function TemplateEditor({ template, onClose }: { template?: ScheduleTemplate; on
           dayLabel={(d) => <span className="text-xs font-semibold">{WEEKDAY_NAMES[wdOf(d)]}</span>}
           onCreate={(date, start) => setEdit({ isNew: true, block: { id: crypto.randomUUID(), weekday: wdOf(date), start, end: start + 60, title: "", kind: "block", category: "focus", flex: "flexible", ref: null, areaId: null, notes: "" } })}
           onOpen={(key) => { const b = blocks.find((x) => x.id === key); if (b) setEdit({ isNew: false, block: b }); }}
-          onChange={(key, date, start, end) => setBlocks((bs) => bs.map((b) => (b.id === key ? { ...b, weekday: wdOf(date), start, end } : b)))}
+          // moving or resizing by hand fixes the times (the prayer tie is dropped)
+          onChange={(key, date, start, end) => setBlocks((bs) => bs.map((b) => (b.id === key ? { ...b, weekday: wdOf(date), start, end, anchor: null } : b)))}
         />
       </Card>
       {edit && (
@@ -152,9 +170,16 @@ function TemplateBlockDialog({ block, isNew, weekStart, onSave, onDelete, onClos
     >
       <Field label="النشاط"><Input autoFocus value={b.title} onChange={(e) => set({ title: e.target.value })} placeholder="عمل عميق، وقت العائلة، رياضة…" /></Field>
       <div className="grid grid-cols-2 gap-3">
-        <Field label="من"><Input type="time" value={toTimeInput(b.start)} onChange={(e) => { const v = parseTime(e.target.value); if (v !== null) set({ start: v, end: v + (b.end - b.start) }); }} /></Field>
-        <Field label="إلى"><Input type="time" value={toTimeInput(b.end)} onChange={(e) => { const v = parseTime(e.target.value); if (v !== null) set({ end: v <= b.start ? v + DAY : v }); }} /></Field>
+        <TimeOrPrayer label="من" minutes={b.start} anchor={b.anchor?.start ?? null} onTime={(v) => set({ start: v, end: v + (b.end - b.start) })} onAnchor={(a) => set({ anchor: { ...b.anchor, start: a } })} />
+        <TimeOrPrayer label="إلى" minutes={b.end} anchor={b.anchor?.end ?? null} onTime={(v) => set({ end: v <= b.start ? v + DAY : v })} onAnchor={(a) => set({ anchor: { ...b.anchor, end: a } })} />
       </div>
+      {(b.anchor?.start || b.anchor?.end) && <p className="text-[11px] text-muted">المرتبط بالصلاة يتبع أوقاتها كل يوم (حسب مدينتك في إعدادات التقويم)؛ إن ارتبطت البداية فقط تبقى المدة نفسها.</p>}
+      <Group label="اللون">
+        <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="اختيار اللون">
+          <button type="button" role="radio" aria-checked={!b.color} onClick={() => set({ color: null })} className={cn("rounded-full border px-2.5 py-1 text-xs", !b.color ? "border-accent text-accent" : "border-line text-muted")}>لون المجال</button>
+          {Object.entries(AREA_COLORS).map(([key, c]) => <button key={key} type="button" role="radio" aria-checked={b.color === key} aria-label={c.label} title={c.label} onClick={() => set({ color: key })} className={cn("size-7 rounded-full border-2", b.color === key ? "border-ink" : "border-transparent")} style={{ background: c.hex }} />)}
+        </div>
+      </Group>
       <Group label={isNew ? "الأيام" : "اليوم"} hint={isNew ? "اختر أكثر من يوم لتكرار النشاط في القالب" : undefined}>
         <div className="flex flex-wrap gap-1">
           {order.map((wd) => {
@@ -172,6 +197,25 @@ function TemplateBlockDialog({ block, isNew, weekStart, onSave, onDelete, onClos
       <Group label="المرونة"><ChoiceChips value={b.flex} onChange={(flex: Flex) => set({ flex, kind: flex === "fixed" && b.category === "appointment" ? "event" : "block" })} items={(["fixed", "flexible", "open"] as Flex[]).map((f) => ({ value: f, label: FLEX_LABEL[f] }))} /></Group>
       <Field label="ملاحظات"><Textarea rows={2} value={b.notes} onChange={(e) => set({ notes: e.target.value })} /></Field>
     </Dialog>
+  );
+}
+
+/** A time typed by hand, or tied to a prayer with an offset (minutes after; negative = before). */
+function TimeOrPrayer({ label, minutes, anchor, onTime, onAnchor }: { label: string; minutes: number; anchor: PrayerAnchor | null; onTime: (m: number) => void; onAnchor: (a: PrayerAnchor | null) => void }) {
+  return (
+    <Group label={label}>
+      <div className="flex gap-1.5">
+        <Select aria-label={`${label}: ساعة أم صلاة`} value={anchor?.prayer ?? ""} onChange={(e) => onAnchor(e.target.value ? { prayer: e.target.value as PrayerAnchor["prayer"], offset: anchor?.offset ?? 0 } : null)} className="w-28">
+          <option value="">ساعة ثابتة</option>
+          {(Object.keys(PRAYER_LABEL) as PrayerAnchor["prayer"][]).map((p) => <option key={p} value={p}>{PRAYER_LABEL[p]}</option>)}
+        </Select>
+        {anchor ? (
+          <Input type="number" aria-label={`${label}: دقائق بعد الصلاة`} title="دقائق بعد الصلاة (بالسالب: قبلها)" value={anchor.offset} onChange={(e) => onAnchor({ ...anchor, offset: Number(e.target.value) || 0 })} className="w-20" />
+        ) : (
+          <Input type="time" aria-label={`${label}: الساعة`} value={toTimeInput(minutes % DAY)} onChange={(e) => { const v = parseTime(e.target.value); if (v !== null) onTime(v); }} className="flex-1" />
+        )}
+      </div>
+    </Group>
   );
 }
 
@@ -208,7 +252,7 @@ export function ApplyTemplateDialog({ templateId, initialWeek, onClose }: { temp
       open
       wide
       onClose={onClose}
-      title="تطبيق قالب"
+      title="تطبيق البرنامج على أسابيع"
       footer={done !== null ? <Button onClick={onClose}>تم</Button> : <><Button variant="ghost" onClick={onClose}>إلغاء</Button>{preview ? <Button disabled={!preview.drafts.length} onClick={async () => setDone((await service.applyTemplate(chosen, days(), { exclude: [...exclude] })).length)}>إضافة {preview.drafts.length - exclude.size} نشاطاً</Button> : <Button disabled={!chosen} onClick={run}>معاينة</Button>}</>}
     >
       {done !== null ? (
@@ -216,7 +260,7 @@ export function ApplyTemplateDialog({ templateId, initialWeek, onClose }: { temp
       ) : (
         <>
           <div className="grid gap-3 sm:grid-cols-3">
-            <Field label="القالب">
+            <Field label="البرنامج">
               <Select value={chosen} onChange={(e) => { setTid(e.target.value); setPreview(null); }}>
                 {(templates ?? []).map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
               </Select>

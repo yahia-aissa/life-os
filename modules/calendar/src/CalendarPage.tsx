@@ -16,7 +16,7 @@ export type CalendarTab = "calendar" | "planner" | "templates" | "seasons" | "ti
 export const CALENDAR_TABS: { value: CalendarTab; label: string; icon: string }[] = [
   { value: "calendar", label: "التقويم", icon: "calendar" },
   { value: "planner", label: "البرنامج الأسبوعي", icon: "layers" },
-  { value: "templates", label: "قوالب البرامج", icon: "grid" },
+  { value: "templates", label: "البرنامج الأسبوعي الثابت", icon: "grid" },
   { value: "seasons", label: "البرامج الموسمية", icon: "sun" },
   { value: "time", label: "تتبع الوقت", icon: "clock" },
 ];

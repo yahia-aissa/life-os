@@ -134,16 +134,16 @@ const BASE = process.env.E2E_BASE || 'http://localhost:5173';
     await main().getByRole('button', { name: /تصفية/ }).click();
   });
   await step('template: create, apply, re-apply without duplicates, week edit keeps template', async () => {
-    await main().getByRole('tab', { name: 'قوالب البرامج' }).click();
-    await main().getByRole('button', { name: 'قالب جديد' }).click();
-    await main().getByLabel('اسم القالب').fill('الأسبوع العادي');
+    await main().getByRole('tab', { name: 'البرنامج الأسبوعي الثابت' }).click();
+    await main().getByRole('button', { name: 'برنامج جديد' }).click();
+    await main().getByLabel('اسم البرنامج').fill('الأسبوع العادي');
     const cell = main().getByRole('gridcell').first();
     const box = await cell.boundingBox();
     await page.mouse.click(box.x + box.width / 2, box.y + 40 * 2 + 5); // ~08:00
     await dialog().getByLabel('النشاط').fill('عمل عميق');
     for (const d of ['الأحد', 'الإثنين', 'الثلاثاء']) await dialog().getByRole('button', { name: d }).click();
     await dialog().getByRole('button', { name: 'حفظ', exact: true }).click();
-    await main().getByRole('button', { name: 'حفظ القالب' }).click();
+    await main().getByRole('button', { name: 'حفظ البرنامج' }).click();
     await main().getByText('4 نشاطاً').waitFor();
     await main().getByRole('button', { name: 'تطبيق', exact: true }).click();
     await dialog().getByLabel('بداية من أسبوع').fill('2026-12-19');

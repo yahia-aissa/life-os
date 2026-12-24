@@ -263,7 +263,7 @@ function SaveWeekDialog({ days, onClose }: { days: string[]; onClose: () => void
   const [done, setDone] = useState(false);
   return (
     <Dialog open onClose={onClose} title="حفظ الأسبوع كقالب" footer={<><Button variant="ghost" onClick={onClose}>إغلاق</Button>{!done && <Button disabled={!name.trim()} onClick={async () => { await service.templateFromDays(name, days); setDone(true); }}>حفظ</Button>}</>}>
-      {done ? <p className="text-sm">حُفظ القالب «{name}». تجده في تبويب «قوالب البرامج».</p> : (
+      {done ? <p className="text-sm">حُفظ القالب «{name}». تجده في تبويب «البرنامج الأسبوعي الثابت».</p> : (
         <>
           <Field label="اسم القالب"><Input autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="الأسبوع العادي، أسبوع مكثف…" /></Field>
           <p className="text-xs text-muted">يحفظ أوقات الأنشطة لكل يوم من أيام الأسبوع. الأسبوع نفسه لا يتغير.</p>

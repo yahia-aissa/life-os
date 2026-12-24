@@ -111,7 +111,7 @@ export const calendarModule = defineModule({
   entities: (ctx) => {
     const service = createCalendarService(ctx);
     const info = (e: { id: string; title: string; date: string; kind?: string }) => ({ type: EVENT_ENTITY, id: e.id, title: e.title, icon: "calendar", path: `/calendar?view=day&date=${e.date}`, subtitle: `${e.kind === "block" ? "وقت مخصص" : "موعد"} · ${e.date}` });
-    const tpl = (t: { id: string; name: string }) => ({ type: TEMPLATE_ENTITY, id: t.id, title: t.name, icon: "grid", path: "/calendar?tab=templates", subtitle: "قالب برنامج" });
+    const tpl = (t: { id: string; name: string }) => ({ type: TEMPLATE_ENTITY, id: t.id, title: t.name, icon: "grid", path: "/calendar?tab=templates", subtitle: "برنامج أسبوعي ثابت" });
     return [
       {
         type: EVENT_ENTITY, label: "حدث", plural: "المواعيد والأوقات", icon: "calendar",
@@ -119,7 +119,7 @@ export const calendarModule = defineModule({
         search: async (q, limit) => (await service.events.list((e) => matchesSearch(e.title, q))).sort((a, b) => b.date.localeCompare(a.date)).slice(0, limit).map(info),
       },
       {
-        type: TEMPLATE_ENTITY, label: "قالب برنامج", plural: "قوالب البرامج", icon: "grid",
+        type: TEMPLATE_ENTITY, label: "برنامج أسبوعي ثابت", plural: "البرامج الأسبوعية الثابتة", icon: "grid",
         get: async (id) => { const t = await service.templates.get(id); return t && !t.deletedAt && !t.archivedAt ? tpl(t) : undefined; },
         search: async (q, limit) => (await service.listTemplates()).filter((t) => matchesSearch(t.name, q)).slice(0, limit).map(tpl),
       },
