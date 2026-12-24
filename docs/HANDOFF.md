@@ -78,8 +78,8 @@ Plain `pnpm dev` runs the local-only app (no account, no sync).
      AUD-08/11/14 partly; browser scenarios now in `e2e/` (`pnpm e2e`) — published to `main` on 2026-12-17.
    - Personal finance (ADR-0019), family & relationships (ADR-0020), news & general knowledge (ADR-0021) and the home page
      command center (ADR-0022) were published to `main` on 2026-12-17.
-   - Fixed weekly program (ADR-0024, `docs/specs/weekly-program.md`): the calendar's templates as a wall sheet — published to
-     `main` on 2026-12-24. The redesigned sheet (one drawing for screen and paper) is on `claude/weekly-sheet-design`.
+   - Fixed weekly program (ADR-0024, `docs/specs/weekly-program.md`): the calendar's templates as a wall sheet, one
+     drawing for screen and paper — published to `main` on 2026-12-24.
    - Ask the user before merging to `main` (merging deploys).
 1. **Friends' accounts — on hold (2026-12-21).** Conflicts with the personal-only direction (CLAUDE.md «Product direction»):
    do not work on it unless the user brings it up again. Kept here for the record:
