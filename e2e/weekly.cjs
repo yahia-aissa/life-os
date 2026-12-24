@@ -60,43 +60,113 @@ const S = OUT + '/weekly-';
     if ((await main().getByText('البرنامج النشط', { exact: true }).count()) !== 1) throw new Error('more than one active');
   });
 
-  await step('timetable: work merged across five days; prayer-tied Quran shows its rule', async () => {
+  // the sheet: every activity's text whole and inside its card (nothing cut, nothing dropped)
+  const badCards = () => page.evaluate(() => [...document.querySelectorAll('.ws-card')].filter((c) => {
+    const text = c.firstElementChild, a = c.getBoundingClientRect(), t = text.getBoundingClientRect();
+    return !['full', 'line', 'area'].includes(c.dataset.fit) || t.top < a.top - 0.5 || t.bottom > a.bottom + 0.5 || t.left < a.left - 0.5 || t.right > a.right + 0.5 || text.scrollWidth > text.clientWidth + 1;
+  }).map((c) => `${c.title} [${c.dataset.fit}]`));
+  // prints the open sheet: right paper, one page, white to the edges, whole text
+  const print = async (name, size) => {
+    await main().getByLabel('مقاس الورق').selectOption(size); await wait(200);
+    await page.evaluate(() => { window.__prints = 0; window.print = () => { window.__prints++; }; });
+    await main().getByRole('button', { name: 'طباعة / PDF' }).click();
+    if ((await page.evaluate(() => window.__prints)) !== 1) throw new Error('the print dialog did not open');
+    await page.emulateMedia({ media: 'print' });
+    const bad = await badCards();
+    const file = `${S}${name}-${size}.pdf`;
+    await page.pdf({ path: file, preferCSSPageSize: true, printBackground: true });
+    await page.emulateMedia({ media: 'screen' });
+    if (bad.length) throw new Error(`${size} text: ${bad.join(' | ')}`);
+    const info = execFileSync('pdfinfo', [file]).toString();
+    const [w, h] = /Page size:\s+([\d.]+) x ([\d.]+)/.exec(info).slice(1).map(Number);
+    const want = size === 'A4' ? [842, 595] : [1191, 842];
+    if (Math.abs(w - want[0]) > 3 || Math.abs(h - want[1]) > 3) throw new Error(`${size} page ${w}x${h}`);
+    if (!/Pages:\s+1\b/.test(info)) throw new Error(`${size} not one page: ${info}`);
+    execFileSync('pdftoppm', ['-png', '-r', '60', '-singlefile', file, file.replace('.pdf', '')]);
+    // 120 dpi: the resolution at which a sliver of the page behind the sheet shows on both papers
+    const pgm = execFileSync('pdftoppm', ['-gray', '-r', '120', '-singlefile', file], { maxBuffer: 1 << 24 });
+    const [, W, H] = /^P5\s+(\d+)\s+(\d+)\s+255\s/.exec(pgm.subarray(0, 40).toString('latin1')).map(Number);
+    const px = pgm.subarray(pgm.length - W * H);
+    for (let y = 0; y < H; y++) for (const x of [0, W - 1]) if (px[y * W + x] < 250) throw new Error(`${size} dark edge at ${x},${y}`);
+    for (let x = 0; x < W; x++) for (const y of [0, H - 1]) if (px[y * W + x] < 250) throw new Error(`${size} dark edge at ${x},${y}`);
+  };
+
+  await step('the sheet: work is one card across five days; prayer-tied Quran shows its rule', async () => {
     await main().getByRole('button', { name: 'الجدول والطباعة' }).first().click(); await wait(600);
-    const table = main().getByRole('table', { name: /جدول البرنامج العادي/ });
-    await table.waitFor();
-    const work = table.locator('td', { hasText: 'العمل' });
+    const sheet = main().getByRole('list', { name: /جدول البرنامج العادي/ });
+    const work = sheet.getByRole('listitem').filter({ hasText: 'العمل' });
+    await work.first().waitFor();
     if ((await work.count()) !== 1) throw new Error('work not merged: ' + await work.count());
-    if ((await work.first().getAttribute('colspan')) !== '5') throw new Error('colspan ' + await work.first().getAttribute('colspan'));
-    await table.getByText(/بعد الفجر بـ15 د/).waitFor();
+    if (!/السبت إلى الأربعاء/.test(await work.first().getAttribute('aria-label'))) throw new Error(await work.first().getAttribute('aria-label'));
+    await sheet.getByText('08:00 – 13:00').or(sheet.getByText('09:00 – 13:00')).first().waitFor();
+    await sheet.getByText(/بعد الفجر بـ15 د/).waitFor();
+    if (await sheet.getByText('العمل وريادة الأعمال').isVisible().catch(() => false)) throw new Error('area names are off by default');
+    await main().getByRole('switch', { name: 'أسماء المجالات' }).click(); await wait(200);
+    await sheet.getByText('العمل وريادة الأعمال').first().waitFor();
+    await main().getByRole('switch', { name: 'أسماء المجالات' }).click();
     await main().getByRole('switch', { name: /دمج الأنشطة/ }).click(); await wait(300);
-    if ((await table.locator('td', { hasText: 'العمل' }).count()) !== 5) throw new Error('unmerge');
+    if ((await work.count()) !== 5) throw new Error('unmerge: ' + await work.count());
     await main().getByRole('switch', { name: /دمج الأنشطة/ }).click(); await wait(300);
-    await page.screenshot({ path: S + 'table.png', fullPage: true });
+    const bad = await badCards(); if (bad.length) throw new Error(bad.join(' | '));
+    await page.screenshot({ path: S + 'sheet.png', fullPage: true });
   });
 
-  await step('print sheet: A4 and A3 landscape PDFs with the merged table, wall design', async () => {
-    for (const size of ['A4', 'A3']) {
-      await main().getByLabel('مقاس الورق').selectOption(size);
-      await page.evaluate(() => { window.print = () => {}; });
-      await main().getByRole('button', { name: 'طباعة / PDF' }).click(); await wait(400);
-      await page.emulateMedia({ media: 'print' });
-      const file = `${S}${size}.pdf`;
-      await page.pdf({ path: file, preferCSSPageSize: true, printBackground: true });
-      await page.emulateMedia({ media: 'screen' });
-      const info = execFileSync('pdfinfo', [file]).toString();
-      const m = /Page size:\s+([\d.]+) x ([\d.]+)/.exec(info);
-      const [w, h] = [Number(m[1]), Number(m[2])];
-      const want = size === 'A4' ? [842, 595] : [1191, 842];
-      if (Math.abs(w - want[0]) > 3 || Math.abs(h - want[1]) > 3) throw new Error(`${size} page ${w}x${h}`);
-      if (!/Pages:\s+1\b/.test(info)) throw new Error(`${size} not one page: ${info}`);
-      execFileSync('pdftoppm', ['-png', '-r', '60', '-singlefile', file, `${S}${size}`]);
-      await page.evaluate(() => window.dispatchEvent(new Event('afterprint'))); await wait(200);
-    }
+  await step('print: A4 and A3 landscape, one page each, white to the edges', async () => {
+    for (const size of ['A4', 'A3']) await print('plain', size);
+    // the PDF is offered under the program's name, and the page gets its own title back
+    const titles = await page.evaluate(() => { const own = document.title; window.dispatchEvent(new Event('beforeprint')); const during = document.title; window.dispatchEvent(new Event('afterprint')); return [during, document.title === own]; });
+    if (titles[0] !== 'البرنامج العادي' || !titles[1]) throw new Error('title ' + titles);
+    await main().getByRole('button', { name: 'البرامج' }).click(); await wait(300);
+  });
+
+  await step('a full month: short and long activities all readable; prayer times of the month it names', async () => {
+    const at = (h, m = 0) => h * 60 + m;
+    const blocks = [];
+    const add = (days, start, end, title, color, anchor = null) => days.forEach((weekday) => blocks.push({ id: `m${blocks.length}`, weekday, start, end, title, kind: 'block', category: 'focus', flex: 'flexible', ref: null, areaId: null, notes: '', color, anchor }));
+    const week = [6, 0, 1, 2, 3, 4];
+    add(week, at(6), at(6, 15), 'أذكار الصباح', 'emerald');
+    add(week, at(6, 15), at(7), 'مشي', 'lime');
+    add([6, 0, 1, 2, 3], at(8), at(12, 30), 'دوام', 'sky');
+    add([4], at(8), at(12, 30), 'بحث', 'indigo');
+    add(week, at(13), at(14), 'غداء + استراحة', 'gold');
+    add(week, at(14), at(17), 'مشروع التخرج & مراجعة الدروس', 'coral');
+    add(week, at(17, 30), at(18), 'نزهة', 'sky', { end: { prayer: 'maghrib', offset: 0 } });
+    add([6, 1, 3], at(18, 20), at(20), 'لغة إنجليزية', 'violet');
+    add([0, 2, 4], at(18, 20), at(20), 'رياضة', 'rose');
+    add([6], at(20), at(20, 30), 'مراجعة محفوظات الأسبوع', 'teal');
+    add([0, 1, 2, 3, 4], at(20), at(22), 'قراءة + كتابة + تحضير برنامج اليوم التالي ثم النوم', 'amber');
+    add([5], at(9), at(24), 'العائلة', 'orange');
+    await page.evaluate((t) => new Promise((ok, no) => {
+      const open = indexedDB.open('life-os');
+      open.onsuccess = () => { const tx = open.result.transaction('calendar_templates', 'readwrite'); const now = new Date().toISOString(); tx.objectStore('calendar_templates').put({ ...t, id: 'e2e-month', description: '', createdAt: now, updatedAt: now, deletedAt: null, archivedAt: null }); tx.oncomplete = () => { open.result.close(); ok(); }; tx.onerror = () => no(tx.error); };
+    }), { name: 'برنامج شهر فيفري 2028', blocks });
+    await page.reload(); await wait(900);
+    await main().locator('div').filter({ hasText: /^برنامج شهر فيفري 2028/ }).last().waitFor();
+    const card = main().getByText('برنامج شهر فيفري 2028', { exact: true }).locator('xpath=ancestor::div[.//button][1]');
+    await card.getByRole('button', { name: 'الجدول والطباعة' }).click(); await wait(600);
+    const sheet = main().getByRole('list', { name: /جدول برنامج شهر فيفري 2028/ });
+    await sheet.getByText(/^.?17:30.? – المغرب$/).first().waitFor();
+    await main().getByText(/أوقات الصلاة محسوبة لـفيفري 2028/).waitFor();
+    if ((await sheet.getByRole('listitem').count()) !== 16) throw new Error('cards ' + await sheet.getByRole('listitem').count());
+    const bad = await badCards(); if (bad.length) throw new Error(bad.join(' | '));
+    for (const size of ['A4', 'A3']) await print('month', size);
+    await main().getByRole('button', { name: 'تعديل' }).click(); await wait(500);
+  });
+
+  await step('correct an activity once for all its days', async () => {
+    await main().getByText('مشي').first().click();
+    await dialog().getByLabel('النشاط', { exact: true }).fill('مشي سريع');
+    await dialog().getByRole('switch', { name: /كل الأيام التي يتكرر فيها \(6\)/ }).click();
+    await dialog().getByRole('radio', { name: 'وردي' }).click();
+    await dialog().getByRole('button', { name: 'حفظ', exact: true }).click(); await wait(300);
+    await main().getByRole('button', { name: 'حفظ البرنامج' }).click(); await wait(500);
+    const saved = await page.evaluate(() => new Promise((ok) => { const open = indexedDB.open('life-os'); open.onsuccess = () => { const q = open.result.transaction('calendar_templates').objectStore('calendar_templates').get('e2e-month'); q.onsuccess = () => { open.result.close(); ok(q.result.blocks.filter((b) => /مشي/.test(b.title)).map((b) => `${b.title}|${b.color}|${b.start}`)); }; }; }));
+    if (saved.length !== 6 || new Set(saved).size !== 1 || saved[0] !== 'مشي سريع|rose|375') throw new Error(JSON.stringify(saved));
   });
 
   await step('apply the program to a real week: prayer-tied time follows that day', async () => {
-    await main().getByRole('button', { name: 'البرامج' }).click(); await wait(400);
     await main().getByRole('button', { name: 'تطبيق', exact: true }).first().click();
+    await dialog().getByLabel('البرنامج').selectOption({ label: 'البرنامج العادي' });
     await dialog().getByRole('button', { name: 'معاينة' }).click(); await wait(500);
     await dialog().getByRole('button', { name: /إضافة 6 نشاطاً/ }).click(); await wait(600);
     await dialog().getByText(/أُضيف/).waitFor();

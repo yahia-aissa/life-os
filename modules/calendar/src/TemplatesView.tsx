@@ -1,13 +1,13 @@
 import { addDays, AREA_COLORS, formatTime, localDate, WEEKDAY_NAMES } from "@life-os/kernel";
 import { AreaOptions, useLiveQuery } from "@life-os/kernel/react";
-import { Badge, Button, Card, ChoiceChips, cn, Dialog, EmptyState, Field, Icon, Input, Select, Textarea } from "@life-os/ui";
+import { Badge, Button, Card, ChoiceChips, cn, Dialog, EmptyState, Field, Icon, Input, Select, SwitchField, Textarea } from "@life-os/ui";
 import { useState } from "react";
 import { useCalendarService, useSettings } from "./hooks";
 import { DAY, hm, parseTime, toTimeInput, weekOf, weekStartOf, type Conflict } from "./schedule";
 import { TimeGrid, type GridItem } from "./TimeGrid";
 import { PRAYER_LABEL } from "./prayer";
 import { useBlockColor, WeeklyTableView } from "./WeeklyTable";
-import { anchorLabel } from "./weekly";
+import { anchorLabel, applyToAllDays } from "./weekly";
 import { CATEGORIES, FLEX_LABEL, type Category, type Flex, type PrayerAnchor, type ScheduledTemplateDraft, type ScheduleTemplate, type TemplateBlock } from "./types";
 import { categoryIcon, dayFmt, Group } from "./ui";
 
@@ -143,10 +143,14 @@ function TemplateEditor({ template, onClose }: { template?: ScheduleTemplate; on
         <TemplateBlockDialog
           block={edit.block}
           isNew={edit.isNew}
+          repeats={blocks.filter((x) => x.title.trim() === edit.block.title.trim()).length}
           weekStart={settings.weekStart}
           onClose={() => setEdit(null)}
-          onSave={(b, extraDays) => {
-            setBlocks((bs) => [...bs.filter((x) => x.id !== b.id), b, ...extraDays.map((wd) => ({ ...b, id: crypto.randomUUID(), weekday: wd }))]);
+          onSave={(b, extraDays, allDays) => {
+            setBlocks((bs) => {
+              const others = bs.filter((x) => x.id !== b.id);
+              return [...(allDays ? applyToAllDays(others, edit.block.title, b) : others), b, ...extraDays.map((wd) => ({ ...b, id: crypto.randomUUID(), weekday: wd }))];
+            });
             setEdit(null);
           }}
           onDelete={() => { setBlocks((bs) => bs.filter((x) => x.id !== edit.block.id)); setEdit(null); }}
@@ -156,8 +160,9 @@ function TemplateEditor({ template, onClose }: { template?: ScheduleTemplate; on
   );
 }
 
-function TemplateBlockDialog({ block, isNew, weekStart, onSave, onDelete, onClose }: { block: Draft; isNew: boolean; weekStart: number; onSave: (b: Draft, extraDays: number[]) => void; onDelete: () => void; onClose: () => void }) {
+function TemplateBlockDialog({ block, isNew, repeats, weekStart, onSave, onDelete, onClose }: { block: Draft; isNew: boolean; /** days with an activity of this name */ repeats: number; weekStart: number; onSave: (b: Draft, extraDays: number[], allDays: boolean) => void; onDelete: () => void; onClose: () => void }) {
   const [b, setB] = useState(block);
+  const [allDays, setAllDays] = useState(false);
   const [also, setAlso] = useState<number[]>([]);
   const set = (p: Partial<Draft>) => setB((x) => ({ ...x, ...p }));
   const order = [weekStart, ...[1, 2, 3, 4, 5, 6].map((i) => (weekStart + i) % 7)];
@@ -166,9 +171,10 @@ function TemplateBlockDialog({ block, isNew, weekStart, onSave, onDelete, onClos
       open
       onClose={onClose}
       title={isNew ? "نشاط في القالب" : "تعديل نشاط القالب"}
-      footer={<>{!isNew && <Button variant="danger" className="me-auto" onClick={onDelete}><Icon name="trash" className="size-4" />حذف</Button>}<Button variant="ghost" onClick={onClose}>إلغاء</Button><Button disabled={!b.title.trim()} onClick={() => onSave(b, also.filter((d) => d !== b.weekday))}>حفظ</Button></>}
+      footer={<>{!isNew && <Button variant="danger" className="me-auto" onClick={onDelete}><Icon name="trash" className="size-4" />حذف</Button>}<Button variant="ghost" onClick={onClose}>إلغاء</Button><Button disabled={!b.title.trim()} onClick={() => onSave(b, also.filter((d) => d !== b.weekday), allDays)}>حفظ</Button></>}
     >
       <Field label="النشاط"><Input autoFocus value={b.title} onChange={(e) => set({ title: e.target.value })} placeholder="عمل عميق، وقت العائلة، رياضة…" /></Field>
+      {!isNew && repeats > 1 && <SwitchField checked={allDays} onChange={setAllDays} label={`طبّق الاسم واللون والمجال على كل الأيام التي يتكرر فيها (${repeats})`} />}
       <div className="grid grid-cols-2 gap-3">
         <TimeOrPrayer label="من" minutes={b.start} anchor={b.anchor?.start ?? null} onTime={(v) => set({ start: v, end: v + (b.end - b.start) })} onAnchor={(a) => set({ anchor: { ...b.anchor, start: a } })} />
         <TimeOrPrayer label="إلى" minutes={b.end} anchor={b.anchor?.end ?? null} onTime={(v) => set({ end: v <= b.start ? v + DAY : v })} onAnchor={(a) => set({ anchor: { ...b.anchor, end: a } })} />
